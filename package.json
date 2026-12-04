@@ -54,6 +54,7 @@
     "extensions/pi-control/guardrails.ts",
     "extensions/pi-control/tools.ts",
     "extensions/pi-control/commands",
+    "extensions/pi-control/motion",
     "skills",
     "README.md",
     "ARCHITECTURE.md",

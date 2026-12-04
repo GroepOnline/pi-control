@@ -3,510 +3,854 @@
  * Test alle 5 custom tools: pi_session, pi_model, pi_tool, pi_state, pi_verify
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createMockPi, createMockContext } from './helpers';
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { resetMotion } from "../motion/status";
+import { createMockPi, createMockContext } from "./helpers";
 
 // Mock externe dependencies
-vi.mock('@sinclair/typebox', () => ({
+vi.mock("@sinclair/typebox", () => ({
   Type: {
-    Object: (props: any) => ({ type: 'object', properties: props }),
+    Object: (props: any) => ({ type: "object", properties: props }),
     Optional: (schema: any) => ({ ...schema, optional: true }),
-    String: (opts?: any) => ({ type: 'string', ...opts }),
-    Array: (items: any, opts?: any) => ({ type: 'array', items, ...opts }),
-    Record: (keys: any, values: any, opts?: any) => ({ type: 'record', keys, values, ...opts }),
-    Any: () => ({ type: 'any' }),
+    String: (opts?: any) => ({ type: "string", ...opts }),
+    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
+    Record: (keys: any, values: any, opts?: any) => ({
+      type: "record",
+      keys,
+      values,
+      ...opts,
+    }),
+    Any: () => ({ type: "any" }),
   },
 }));
 
-vi.mock('@earendil-works/pi-ai', () => ({
-  StringEnum: (values: readonly string[]) => ({ type: 'string', enum: values }),
+vi.mock("@earendil-works/pi-ai", () => ({
+  StringEnum: (values: readonly string[]) => ({ type: "string", enum: values }),
 }));
 
-vi.mock('@earendil-works/pi-coding-agent', () => ({
+vi.mock("@earendil-works/pi-coding-agent", () => ({
   SessionManager: { list: async () => [] },
 }));
 
-const { registerPiTools } = await import('../tools');
+const { registerPiTools } = await import("../tools");
 
-describe('pi_session', () => {
+afterEach(() => {
+  resetMotion();
+});
+
+describe("pi_session", () => {
   let pi: any;
   let tool: any;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === 'pi_session');
+    tool = pi._tools.find((t: any) => t.name === "pi_session");
   });
 
-  it('registreert pi_session tool', () => {
+  it("registreert pi_session tool", () => {
     expect(tool).toBeDefined();
-    expect(tool.label).toBe('Pi Session');
+    expect(tool.label).toBe("Pi Session");
     expect(tool.parameters).toBeDefined();
   });
 
-  it('list retourneert beschikbare sessies', async () => {
+  it("list retourneert beschikbare sessies", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'list' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Beschikbare sessies');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "list" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Beschikbare sessies");
     expect(result.details.sessions).toBeDefined();
   });
 
-  it('inspect retourneert sessie details', async () => {
+  it("inspect retourneert sessie details", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'inspect' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Huidige sessie');
-    expect(result.content[0].text).toContain('Totale entries');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "inspect" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Huidige sessie");
+    expect(result.content[0].text).toContain("Totale entries");
     expect(result.details.entries).toBeDefined();
     expect(result.details.branch).toBeDefined();
     expect(result.details.leafId).toBeDefined();
   });
 
-  it('fork vereist entryId', async () => {
+  it("fork vereist entryId", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'fork' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "fork" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('entryId is required');
+    expect(result.content[0].text).toContain("entryId is required");
   });
 
-  it('fork met entryId triggert /fork', async () => {
+  it("fork met entryId triggert /fork", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'fork', entryId: 'entry-5' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Fork gestart');
-    expect(pi.sendUserMessage).toHaveBeenCalledWith('/fork entry-5', { deliverAs: 'followUp' });
+    const result = await tool.execute(
+      "tc-1",
+      { action: "fork", entryId: "entry-5" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Fork gestart");
+    expect(pi.sendUserMessage).toHaveBeenCalledWith("/fork entry-5", {
+      deliverAs: "followUp",
+    });
   });
 
-  it('switch vereist sessionPath', async () => {
+  it("switch vereist sessionPath", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'switch' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "switch" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('sessionPath is required');
+    expect(result.content[0].text).toContain("sessionPath is required");
   });
 
-  it('switch met sessionPath triggert /resume', async () => {
+  it("switch met sessionPath triggert /resume", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'switch', sessionPath: '/tmp/s.json' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Sessie wissel gestart');
-    expect(pi.sendUserMessage).toHaveBeenCalledWith('/resume /tmp/s.json', { deliverAs: 'followUp' });
+    const result = await tool.execute(
+      "tc-1",
+      { action: "switch", sessionPath: "/tmp/s.json" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Sessie wissel gestart");
+    expect(pi.sendUserMessage).toHaveBeenCalledWith("/resume /tmp/s.json", {
+      deliverAs: "followUp",
+    });
   });
 
-  it('compact start compressie', async () => {
+  it("compact start compressie", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'compact' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Compressie gestart');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Compressie gestart");
     expect(ctx.compact).toHaveBeenCalled();
   });
 
-  it('compact met custom instructions', async () => {
+  it("compact met custom instructions", async () => {
     const ctx = createMockContext();
-    await tool.execute('tc-1', { action: 'compact', compactInstructions: 'Focus on errors' }, new AbortController().signal, undefined, ctx);
-    expect(ctx.compact).toHaveBeenCalledWith(expect.objectContaining({
-      customInstructions: 'Focus on errors',
-    }));
+    await tool.execute(
+      "tc-1",
+      { action: "compact", compactInstructions: "Focus on errors" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(ctx.compact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customInstructions: "Focus on errors",
+      })
+    );
   });
 
-  it('navigate vereist entryId', async () => {
+  it("navigate vereist entryId", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'navigate' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "navigate" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('entryId is required');
+    expect(result.content[0].text).toContain("entryId is required");
   });
 
-  it('navigate retourneert instructies', async () => {
+  it("navigate retourneert instructies", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'navigate', entryId: 'entry-3' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Navigeren naar entry entry-3');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "navigate", entryId: "entry-3" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Navigeren naar entry entry-3");
   });
 
-  it('label vereist entryId', async () => {
+  it("label vereist entryId", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'label' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "label" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('label zet label op entry', async () => {
+  it("label zet label op entry", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'label', entryId: 'e1', label: 'important' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "label", entryId: "e1", label: "important" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.content[0].text).toContain('Label "important" gezet');
-    expect(pi.setLabel).toHaveBeenCalledWith('e1', 'important');
+    expect(pi.setLabel).toHaveBeenCalledWith("e1", "important");
   });
 
-  it('label wist label zonder param', async () => {
+  it("label wist label zonder param", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'label', entryId: 'e1' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Label gewist');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "label", entryId: "e1" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Label gewist");
   });
 
-  it('rename vereist name', async () => {
+  it("rename vereist name", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'rename' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "rename" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('rename hernoemt sessie', async () => {
+  it("rename hernoemt sessie", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'rename', name: 'my-session' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Sessie hernoemd naar');
-    expect(pi.setSessionName).toHaveBeenCalledWith('my-session');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "rename", name: "my-session" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Sessie hernoemd naar");
+    expect(pi.setSessionName).toHaveBeenCalledWith("my-session");
   });
 
-  it('vangt errors op', async () => {
+  it("vangt errors op", async () => {
     const ctx = createMockContext();
-    ctx.compact = () => { throw new Error('compact failed'); };
-    const result = await tool.execute('tc-1', { action: 'compact' }, new AbortController().signal, undefined, ctx);
+    ctx.compact = () => {
+      throw new Error("compact failed");
+    };
+    const result = await tool.execute(
+      "tc-1",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('pi_session error');
+    expect(result.content[0].text).toContain("pi_session error");
   });
 });
 
-describe('pi_model', () => {
+describe("pi_model", () => {
   let pi: any;
   let tool: any;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === 'pi_model');
+    tool = pi._tools.find((t: any) => t.name === "pi_model");
   });
 
-  it('registreert pi_model tool', () => {
+  it("registreert pi_model tool", () => {
     expect(tool).toBeDefined();
-    expect(tool.label).toBe('Pi Model');
+    expect(tool.label).toBe("Pi Model");
   });
 
-  it('list retourneert modellen', async () => {
+  it("list retourneert modellen", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'list' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Beschikbare modellen');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "list" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Beschikbare modellen");
     expect(result.details.models).toHaveLength(2);
     expect(result.details.current).toBeDefined();
   });
 
-  it('set vereist modelId', async () => {
+  it("set vereist modelId", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'set' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "set" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('modelId is required');
+    expect(result.content[0].text).toContain("modelId is required");
   });
 
-  it('set wisselt naar bestaand model', async () => {
+  it("set wisselt naar bestaand model", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'set', modelId: 'claude-sonnet-4-20250514' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Model gewisseld');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "set", modelId: "claude-sonnet-4-20250514" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Model gewisseld");
     expect(pi.setModel).toHaveBeenCalled();
   });
 
-  it('set faalt bij onbekend model', async () => {
+  it("set faalt bij onbekend model", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'set', modelId: 'unknown' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "set", modelId: "unknown" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('niet gevonden');
+    expect(result.content[0].text).toContain("niet gevonden");
   });
 
-  it('set faalt als setModel false retourneert', async () => {
+  it("set faalt als setModel false retourneert", async () => {
     pi.setModel = async () => false;
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'set', modelId: 'claude-sonnet-4-20250514' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "set", modelId: "claude-sonnet-4-20250514" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('Geen API key');
+    expect(result.content[0].text).toContain("Geen API key");
   });
 
-  it('thinking vereist level', async () => {
+  it("thinking vereist level", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'thinking' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "thinking" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('thinking wijzigt level', async () => {
+  it("thinking wijzigt level", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'thinking', level: 'high' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Thinking level gewijzigd');
-    expect(pi.setThinkingLevel).toHaveBeenCalledWith('high');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "thinking", level: "high" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Thinking level gewijzigd");
+    expect(pi.setThinkingLevel).toHaveBeenCalledWith("high");
   });
 
-  it('providers retourneert info', async () => {
+  it("providers retourneert info", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'providers' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Providers');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "providers" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Providers");
   });
 });
 
-describe('pi_tool', () => {
+describe("pi_tool", () => {
   let pi: any;
   let tool: any;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === 'pi_tool');
+    tool = pi._tools.find((t: any) => t.name === "pi_tool");
   });
 
-  it('registreert pi_tool tool', () => {
+  it("registreert pi_tool tool", () => {
     expect(tool).toBeDefined();
-    expect(tool.label).toBe('Pi Tool');
+    expect(tool.label).toBe("Pi Tool");
   });
 
-  it('list retourneert alle tools', async () => {
+  it("list retourneert alle tools", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'list' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Tools');
-    expect(result.content[0].text).toContain('actief');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "list" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Tools");
+    expect(result.content[0].text).toContain("actief");
   });
 
-  it('set_active vereist toolNames', async () => {
+  it("set_active vereist toolNames", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'set_active' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "set_active" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('set_active stelt tools in', async () => {
+  it("set_active stelt tools in", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'set_active', toolNames: ['pi_session'] }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Actieve tools ingesteld');
-    expect(pi.setActiveTools).toHaveBeenCalledWith(['pi_session']);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "set_active", toolNames: ["pi_session"] },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Actieve tools ingesteld");
+    expect(pi.setActiveTools).toHaveBeenCalledWith(["pi_session"]);
   });
 
-  it('inspect vereist toolName', async () => {
+  it("inspect vereist toolName", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'inspect' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "inspect" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('inspect retourneert details', async () => {
+  it("inspect retourneert details", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'inspect', toolName: 'pi_session' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Tool: pi_session');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "inspect", toolName: "pi_session" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Tool: pi_session");
     expect(result.details.tool).toBeDefined();
   });
 
-  it('inspect faalt bij onbekende tool', async () => {
+  it("inspect faalt bij onbekende tool", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'inspect', toolName: 'unknown' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "inspect", toolName: "unknown" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('niet gevonden');
+    expect(result.content[0].text).toContain("niet gevonden");
   });
 });
 
-describe('pi_state', () => {
+describe("pi_state", () => {
   let pi: any;
   let tool: any;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === 'pi_state');
+    tool = pi._tools.find((t: any) => t.name === "pi_state");
   });
 
-  it('registreert pi_state tool', () => {
+  it("registreert pi_state tool", () => {
     expect(tool).toBeDefined();
-    expect(tool.label).toBe('Pi State');
+    expect(tool.label).toBe("Pi State");
   });
 
-  it('save bewaart toestand', async () => {
+  it("save bewaart toestand", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'save', key: 'ckpt-1', data: { foo: 'bar' } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "save", key: "ckpt-1", data: { foo: "bar" } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.content[0].text).toContain('Toestand "ckpt-1" opgeslagen');
-    expect(pi.appendEntry).toHaveBeenCalledWith('ckpt-1', { foo: 'bar' });
+    expect(pi.appendEntry).toHaveBeenCalledWith("ckpt-1", { foo: "bar" });
   });
 
-  it('save genereert key zonder param', async () => {
+  it("save genereert key zonder param", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'save' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('opgeslagen');
-    expect(pi.appendEntry).toHaveBeenCalledWith(expect.stringMatching(/^state-/), expect.any(Object));
+    const result = await tool.execute(
+      "tc-1",
+      { action: "save" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("opgeslagen");
+    expect(pi.appendEntry).toHaveBeenCalledWith(
+      expect.stringMatching(/^state-/),
+      expect.any(Object)
+    );
   });
 
-  it('restore vereist key', async () => {
+  it("restore vereist key", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'restore' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "restore" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('restore vindt opgeslagen state', async () => {
+  it("restore vindt opgeslagen state", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ type: 'custom', customType: 'ckpt-1', data: { foo: 'bar' } }],
+        getEntries: () => [
+          { type: "custom", customType: "ckpt-1", data: { foo: "bar" } },
+        ],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'restore', key: 'ckpt-1' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('gevonden');
-    expect(result.details.data).toEqual({ foo: 'bar' });
+    const result = await tool.execute(
+      "tc-1",
+      { action: "restore", key: "ckpt-1" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("gevonden");
+    expect(result.details.data).toEqual({ foo: "bar" });
   });
 
-  it('restore faalt bij onbekende key', async () => {
+  it("restore faalt bij onbekende key", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'restore', key: 'x' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "restore", key: "x" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain('niet gevonden');
+    expect(result.content[0].text).toContain("niet gevonden");
   });
 
-  it('diff vergelijkt huidige staat', async () => {
+  it("diff vergelijkt huidige staat", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'diff' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "diff" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     // Returns either "Huidige sessie staat" or "Geen entry om te vergelijken" depending on entries
     expect(result.content[0].text).toBeDefined();
     expect(result.details).toBeDefined();
   });
 
-  it('diff met key zoekt opgeslagen state', async () => {
+  it("diff met key zoekt opgeslagen state", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ type: 'custom', customType: 'ckpt-1', data: {} }],
+        getEntries: () => [{ type: "custom", customType: "ckpt-1", data: {} }],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'diff', key: 'ckpt-1' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "diff", key: "ckpt-1" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.content[0].text).toContain('Diff met "ckpt-1"');
   });
 
-  it('diff faalt bij onbekende key', async () => {
+  it("diff faalt bij onbekende key", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'diff', key: 'x' }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "diff", key: "x" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.isError).toBe(true);
   });
 
-  it('history retourneert state entries', async () => {
+  it("history retourneert state entries", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
         getEntries: () => [
-          { type: 'custom', customType: 'state-1', data: {} },
-          { type: 'custom', customType: 'other', data: {} },
+          { type: "custom", customType: "state-1", data: {} },
+          { type: "custom", customType: "other", data: {} },
         ],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'history' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('State geschiedenis');
-    expect(result.content[0].text).toContain('state-1');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "history" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("State geschiedenis");
+    expect(result.content[0].text).toContain("state-1");
   });
 
-  it('history toont bericht bij geen entries', async () => {
+  it("history toont bericht bij geen entries", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'history' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('nog geen state');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "history" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("nog geen state");
   });
 });
 
-describe('pi_verify', () => {
+describe("pi_verify", () => {
   let pi: any;
   let tool: any;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === 'pi_verify');
+    tool = pi._tools.find((t: any) => t.name === "pi_verify");
   });
 
-  it('registreert pi_verify tool', () => {
+  it("registreert pi_verify tool", () => {
     expect(tool).toBeDefined();
-    expect(tool.label).toBe('Pi Verify');
+    expect(tool.label).toBe("Pi Verify");
   });
 
-  it('session verifieert properties', async () => {
+  it("session verifieert properties", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'session' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Entries');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "session" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Entries");
     expect(result.details.passed).toBe(true);
   });
 
-  it('session met correcte expectations passeert', async () => {
+  it("session met correcte expectations passeert", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ id: 'e1' }, { id: 'e2' }],
+        getEntries: () => [{ id: "e1" }, { id: "e2" }],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'session', expectations: { entries: 2 } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "session", expectations: { entries: 2 } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(true);
   });
 
-  it('session met foute expectations faalt', async () => {
+  it("session met foute expectations faalt", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ id: 'e1' }],
+        getEntries: () => [{ id: "e1" }],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'session', expectations: { entries: 5 } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "session", expectations: { entries: 5 } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(false);
     expect(result.details.failures.length).toBeGreaterThan(0);
   });
 
-  it('session met entries.gt expectation', async () => {
+  it("session met entries.gt expectation", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ id: 'e1' }, { id: 'e2' }, { id: 'e3' }],
+        getEntries: () => [{ id: "e1" }, { id: "e2" }, { id: "e3" }],
       },
     });
-    const passed = await tool.execute('tc-1', { action: 'session', expectations: { 'entries.gt': 2 } }, new AbortController().signal, undefined, ctx);
+    const passed = await tool.execute(
+      "tc-1",
+      { action: "session", expectations: { "entries.gt": 2 } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(passed.details.passed).toBe(true);
   });
 
-  it('session met entries.lt expectation', async () => {
+  it("session met entries.lt expectation", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ id: 'e1' }],
+        getEntries: () => [{ id: "e1" }],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'session', expectations: { 'entries.lt': 5 } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "session", expectations: { "entries.lt": 5 } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(true);
   });
 
-  it('model verifieert configuratie', async () => {
+  it("model verifieert configuratie", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'model' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Huidig model');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "model" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Huidig model");
     expect(result.details.passed).toBe(true);
   });
 
-  it('model met correcte expectations', async () => {
+  it("model met correcte expectations", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'model', expectations: { modelId: 'claude-sonnet-4-20250514' } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      {
+        action: "model",
+        expectations: { modelId: "claude-sonnet-4-20250514" },
+      },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(true);
   });
 
-  it('model met foute expectations faalt', async () => {
+  it("model met foute expectations faalt", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'model', expectations: { modelId: 'gpt-4o' } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "model", expectations: { modelId: "gpt-4o" } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(false);
   });
 
-  it('tool verifieert actieve tools', async () => {
+  it("tool verifieert actieve tools", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'tool' }, new AbortController().signal, undefined, ctx);
-    expect(result.content[0].text).toContain('Tools');
+    const result = await tool.execute(
+      "tc-1",
+      { action: "tool" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.content[0].text).toContain("Tools");
     expect(result.details.passed).toBe(true);
   });
 
-  it('tool met activeTools expectation', async () => {
+  it("tool met activeTools expectation", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'tool', expectations: { activeTools: ['pi_session'] } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "tool", expectations: { activeTools: ["pi_session"] } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(true);
   });
 
-  it('tool met inactiveTools expectation', async () => {
+  it("tool met inactiveTools expectation", async () => {
     pi.getActiveTools = () => [];
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'tool', expectations: { inactiveTools: ['pi_session'] } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "tool", expectations: { inactiveTools: ["pi_session"] } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(true);
   });
 
-  it('state verifieert custom entries', async () => {
+  it("state verifieert custom entries", async () => {
     const ctx = createMockContext({
       sessionManager: {
         ...createMockContext().sessionManager,
-        getEntries: () => [{ type: 'custom', customType: 'ckpt-1', data: {} }],
+        getEntries: () => [{ type: "custom", customType: "ckpt-1", data: {} }],
       },
     });
-    const result = await tool.execute('tc-1', { action: 'state', expectations: { 'ckpt-1': true } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "state", expectations: { "ckpt-1": true } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(true);
   });
 
-  it('state faalt als state niet bestaat', async () => {
+  it("state faalt als state niet bestaat", async () => {
     const ctx = createMockContext();
-    const result = await tool.execute('tc-1', { action: 'state', expectations: { 'nonexistent': true } }, new AbortController().signal, undefined, ctx);
+    const result = await tool.execute(
+      "tc-1",
+      { action: "state", expectations: { nonexistent: true } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
     expect(result.details.passed).toBe(false);
   });
 });

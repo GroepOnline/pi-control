@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Add a motion layer for the terminal surface (`extensions/pi-control/motion/`): one shared frame clock with leases instead of per-widget timers, time-based phases so motion speed is independent of repaint jitter, and a single token module for cadence, durations, easings, amplitudes, column widths and glyph sets.
+- Render progress sub-cell with braille density (two states per cell), eighth blocks, and a travelling pulse for indeterminate work, on a status line whose label, meter, message and elapsed-time columns keep a fixed width so an update never shifts the line.
+- Wire the turn status and `pi_session compact` onto the shared clock: the turn line is cleared at `turn_end`, compaction animates until Pi reports completion or failure, and `session_shutdown` releases every lease so idle costs nothing and no stale status stays on screen.
+- Fix `pi_verify tool` reporting `Tools: undefined/N actief` (`active.length` instead of the array's nonexistent `.size`).
+- Document the motion model and the render-path audit in [docs/motion.md](docs/motion.md); ship the motion modules in the npm tarball and pin the model with deterministic virtual-clock tests.
+
 ## 0.1.3
 
 - Rewrite README, architecture, and packaged skill documentation; align the skill with the current tool surface (`pi_state restore`, `pi_verify session|model|tool|state`) and make all operator documentation English-only for the Pi catalog.

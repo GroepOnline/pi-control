@@ -1,0 +1,255 @@
+/**
+ * Motion — integratie met de extensie
+ *
+ * De statusregel van guardrails en de compact-tool hangen aan dezelfde klok en
+ * dezelfde layout; niets in de extensie start zijn eigen timer of gebruikt
+ * toeval in rendering.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createMockPi, createMockContext } from "../helpers";
+import { registerGuardrails } from "../../guardrails";
+import { frameIntervalMs } from "../../motion/clock";
+import { cellWidth } from "../../motion/glyphs";
+import { resetMotion } from "../../motion/status";
+import { STATUS_WIDTH } from "../../motion/tokens";
+
+vi.mock("typebox", () => ({
+  Type: {
+    Object: (props: any) => ({ type: "object", properties: props }),
+    Optional: (schema: any) => ({ ...schema, optional: true }),
+    String: (opts?: any) => ({ type: "string", ...opts }),
+    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
+    Record: (keys: any, values: any, opts?: any) => ({
+      type: "record",
+      keys,
+      values,
+      ...opts,
+    }),
+    Any: () => ({ type: "any" }),
+  },
+}));
+
+vi.mock("@sinclair/typebox", () => ({
+  Type: {
+    Object: (props: any) => ({ type: "object", properties: props }),
+    Optional: (schema: any) => ({ ...schema, optional: true }),
+    String: (opts?: any) => ({ type: "string", ...opts }),
+    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
+    Record: (keys: any, values: any, opts?: any) => ({
+      type: "record",
+      keys,
+      values,
+      ...opts,
+    }),
+    Any: () => ({ type: "any" }),
+  },
+}));
+
+vi.mock("@earendil-works/pi-ai", () => ({
+  StringEnum: (values: readonly string[]) => ({ type: "string", enum: values }),
+}));
+
+vi.mock("@earendil-works/pi-coding-agent", () => ({
+  SessionManager: { list: async () => [] },
+  isToolCallEventType: (type: string, event: any) => event?.toolName === type,
+}));
+
+const SOURCE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+function extensionSources(dir = SOURCE_ROOT): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (entry === "node_modules" || entry === "tests") continue;
+    if (statSync(full).isDirectory()) files.push(...extensionSources(full));
+    else if (full.endsWith(".ts")) files.push(full);
+  }
+  return files;
+}
+
+beforeEach(() => {
+  resetMotion();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  resetMotion();
+});
+
+describe("turn-status op de gedeelde surface", () => {
+  it("tekent een regel van vaste breedte bij turn_start", async () => {
+    const pi = createMockPi();
+    registerGuardrails(pi);
+    const ctx = createMockContext();
+
+    await pi._emit("turn_start", { turnIndex: 3 }, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenCalledTimes(1);
+    const [key, line] = ctx.ui.setStatus.mock.calls[0]!;
+    expect(key).toBe("pi-control");
+    expect(line).toContain("Turn 3 gestart");
+    expect(cellWidth(line)).toBe(STATUS_WIDTH);
+  });
+
+  it("houdt dezelfde breedte voor een langere turn-index", async () => {
+    const pi = createMockPi();
+    registerGuardrails(pi);
+    const first = createMockContext();
+    const second = createMockContext();
+
+    await pi._emit("turn_start", { turnIndex: 9 }, first);
+    await pi._emit("turn_start", { turnIndex: 1000 }, second);
+
+    expect(cellWidth(first.ui.setStatus.mock.calls[0]![1])).toBe(STATUS_WIDTH);
+    expect(cellWidth(second.ui.setStatus.mock.calls[0]![1])).toBe(STATUS_WIDTH);
+  });
+
+  it("ruimt de regel op aan het einde van de turn", async () => {
+    const pi = createMockPi();
+    registerGuardrails(pi);
+    const ctx = createMockContext();
+
+    await pi._emit("turn_start", { turnIndex: 1 }, ctx);
+    await pi._emit("turn_end", { turnIndex: 1, toolResults: [] }, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+  });
+
+  it("stopt de klok bij session_shutdown", async () => {
+    const pi = createMockPi();
+    registerGuardrails(pi);
+    const ctx = createMockContext();
+
+    await pi._emit("turn_start", { turnIndex: 1 }, ctx);
+    await pi._emit("session_shutdown", {}, ctx);
+
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+  });
+});
+
+describe("compact-tool op de gedeelde klok", () => {
+  let pi: any;
+  let tool: any;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    const { registerPiTools } = await import("../../tools");
+    pi = createMockPi();
+    registerPiTools(pi);
+    tool = pi._tools.find((candidate: any) => candidate.name === "pi_session");
+  });
+
+  it("animeert zolang Pi compact en stopt daarna", async () => {
+    const ctx = createMockContext();
+    const result = await tool.execute(
+      "tc-1",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+
+    expect(result.details.action).toBe("compact");
+    expect(ctx.ui.setStatus).toHaveBeenCalledTimes(1);
+    expect(ctx.ui.setStatus.mock.calls[0]![1]).toContain("Sessie compacteren");
+    expect(cellWidth(ctx.ui.setStatus.mock.calls[0]![1])).toBe(STATUS_WIDTH);
+    expect(vi.getTimerCount()).toBe(1);
+
+    vi.advanceTimersByTime(frameIntervalMs() * 4);
+    expect(ctx.ui.setStatus.mock.calls.length).toBeGreaterThan(1);
+
+    const options = ctx.compact.mock.calls[0]![0];
+    options.onComplete({});
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ctx.ui.notify).toHaveBeenCalledWith(
+      "Compressie voltooid",
+      "success"
+    );
+  });
+
+  it("laat de meter vallen wanneer compacten faalt", async () => {
+    const ctx = createMockContext();
+    await tool.execute(
+      "tc-1",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+
+    const options = ctx.compact.mock.calls[0]![0];
+    options.onError(new Error("boom"));
+
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ctx.ui.notify).toHaveBeenCalledWith(
+      expect.stringContaining("Compressie mislukt"),
+      "error"
+    );
+  });
+});
+
+describe("verify-uitslag op de statusregel", () => {
+  it("vult de meter naar de verhouding en ruimt daarna op", async () => {
+    vi.useFakeTimers();
+    const { registerPiTools } = await import("../../tools");
+    const pi = createMockPi();
+    registerPiTools(pi);
+    const tool = pi._tools.find(
+      (candidate: any) => candidate.name === "pi_verify"
+    );
+    const ctx = createMockContext();
+
+    await tool.execute(
+      "tc-1",
+      { action: "session" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+
+    const first = ctx.ui.setStatus.mock.calls[0]![1] as string;
+    expect(first).toContain("checks geslaagd");
+    expect(cellWidth(first)).toBe(STATUS_WIDTH);
+
+    vi.advanceTimersByTime(1000);
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("determinisme en één klok", () => {
+  it("start geen eigen timers en gebruikt geen toeval in rendering", () => {
+    const offenders: string[] = [];
+    for (const file of extensionSources()) {
+      const source = readFileSync(file, "utf8");
+      // Commentaar noemt deze namen juist om ze te verbieden.
+      const code = source
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|\s)\/\/.*$/gm, "$1");
+      if (/setInterval\s*\(/.test(code)) {
+        offenders.push(`${relative(SOURCE_ROOT, file)}: setInterval`);
+      }
+      if (/Math\.random\s*\(/.test(code)) {
+        offenders.push(`${relative(SOURCE_ROOT, file)}: Math.random`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("rendert hetzelfde beeld voor dezelfde tijd", async () => {
+    const { renderStatus } = await import("../../motion/status");
+    const view = {
+      label: "compact",
+      message: "Sessie compacteren",
+      phase: 0.31,
+      elapsedMs: 2400,
+    };
+    expect(renderStatus(view)).toBe(renderStatus({ ...view }));
+  });
+});

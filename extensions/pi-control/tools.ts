@@ -13,6 +13,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { statusSurfaceFor } from "./motion";
 
 export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_session — Sessiebeheer ─────────────────────────────────────
@@ -37,16 +38,34 @@ export function registerPiTools(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       action: StringEnum([
-        "list", "inspect", "fork", "switch", "compact",
-        "navigate", "label", "rename",
+        "list",
+        "inspect",
+        "fork",
+        "switch",
+        "compact",
+        "navigate",
+        "label",
+        "rename",
       ] as const),
-      entryId: Type.Optional(Type.String({ description: "Entry ID for fork/navigate/label operations" })),
-      sessionPath: Type.Optional(Type.String({ description: "Session file path for switch" })),
-      label: Type.Optional(Type.String({ description: "Label text (omit to clear a label)" })),
-      name: Type.Optional(Type.String({ description: "New session name for rename" })),
-      compactInstructions: Type.Optional(Type.String({
-        description: "Custom instructions for compaction summarizer",
-      })),
+      entryId: Type.Optional(
+        Type.String({
+          description: "Entry ID for fork/navigate/label operations",
+        })
+      ),
+      sessionPath: Type.Optional(
+        Type.String({ description: "Session file path for switch" })
+      ),
+      label: Type.Optional(
+        Type.String({ description: "Label text (omit to clear a label)" })
+      ),
+      name: Type.Optional(
+        Type.String({ description: "New session name for rename" })
+      ),
+      compactInstructions: Type.Optional(
+        Type.String({
+          description: "Custom instructions for compaction summarizer",
+        })
+      ),
     }),
     async execute(_toolCallId, params, signal, onUpdate, ctx) {
       try {
@@ -54,16 +73,20 @@ export function registerPiTools(pi: ExtensionAPI) {
           // ── list ─────────────────────────────────────────────────
           case "list": {
             const sessions = await SessionManager.list(ctx.cwd);
-            const lines = sessions.map((s, i) =>
-              `${i + 1}. ${s.file}${s.name ? ` (${s.name})` : ""}`
+            const lines = sessions.map(
+              (s, i) => `${i + 1}. ${s.file}${s.name ? ` (${s.name})` : ""}`
             );
             return {
-              content: [{
-                type: "text" as const,
-                text:
-                  `**Beschikbare sessies (${sessions.length}):**\n` +
-                  (lines.length > 0 ? lines.join("\n") : "(geen sessies gevonden)"),
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text:
+                    `**Beschikbare sessies (${sessions.length}):**\n` +
+                    (lines.length > 0
+                      ? lines.join("\n")
+                      : "(geen sessies gevonden)"),
+                },
+              ],
               details: { sessions },
             };
           }
@@ -77,111 +100,168 @@ export function registerPiTools(pi: ExtensionAPI) {
             const activeNames = pi.getActiveTools().map((t) => t.name);
 
             return {
-              content: [{
-                type: "text" as const,
-                text: [
-                  `**Huidige sessie:**`,
-                  `- Session file: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`,
-                  `- Totale entries: ${entries.length}`,
-                  `- Branch entries: ${branch.length}`,
-                  `- Leaf ID: ${leafId}`,
-                  `- Actieve tools: ${activeNames.length}`,
-                  `- Beschikbare pi_* tools: ${tools.filter((t) => t.name.startsWith("pi_")).length}`,
-                ].join("\n"),
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: [
+                    `**Huidige sessie:**`,
+                    `- Session file: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`,
+                    `- Totale entries: ${entries.length}`,
+                    `- Branch entries: ${branch.length}`,
+                    `- Leaf ID: ${leafId}`,
+                    `- Actieve tools: ${activeNames.length}`,
+                    `- Beschikbare pi_* tools: ${tools.filter((t) => t.name.startsWith("pi_")).length}`,
+                  ].join("\n"),
+                },
+              ],
               details: { entries, branch, leafId, activeTools: activeNames },
             };
           }
 
           // ── fork ─────────────────────────────────────────────────
           case "fork": {
-            if (!params.entryId) throw new Error("entryId is required for fork");
-            onUpdate?.({ content: [{ type: "text" as const, text: `Fork starten vanaf entry ${params.entryId}...` }] });
+            if (!params.entryId)
+              throw new Error("entryId is required for fork");
+            onUpdate?.({
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Fork starten vanaf entry ${params.entryId}...`,
+                },
+              ],
+            });
 
             // fork is alleen beschikbaar in command handlers, niet in tool execute.
             // We sturen een user message om de fork te triggeren.
-            pi.sendUserMessage(`/fork ${params.entryId}`, { deliverAs: "followUp" });
+            pi.sendUserMessage(`/fork ${params.entryId}`, {
+              deliverAs: "followUp",
+            });
 
             return {
-              content: [{
-                type: "text" as const,
-                text: `🔄 Fork gestart vanaf entry ${params.entryId}. Dit wordt afgehandeld via /fork.`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `🔄 Fork gestart vanaf entry ${params.entryId}. Dit wordt afgehandeld via /fork.`,
+                },
+              ],
               details: { action: "fork", entryId: params.entryId },
             };
           }
 
           // ── switch ───────────────────────────────────────────────
           case "switch": {
-            if (!params.sessionPath) throw new Error("sessionPath is required for switch");
-            onUpdate?.({ content: [{ type: "text" as const, text: `Schakelen naar sessie ${params.sessionPath}...` }] });
+            if (!params.sessionPath)
+              throw new Error("sessionPath is required for switch");
+            onUpdate?.({
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Schakelen naar sessie ${params.sessionPath}...`,
+                },
+              ],
+            });
 
             // switchSession is alleen beschikbaar in command handlers.
             // We sturen een user message om de sessie wissel te triggeren.
-            pi.sendUserMessage(`/resume ${params.sessionPath}`, { deliverAs: "followUp" });
+            pi.sendUserMessage(`/resume ${params.sessionPath}`, {
+              deliverAs: "followUp",
+            });
 
             return {
-              content: [{
-                type: "text" as const,
-                text: `🔄 Sessie wissel gestart naar: ${params.sessionPath}. Dit wordt afgehandeld via /resume.`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `🔄 Sessie wissel gestart naar: ${params.sessionPath}. Dit wordt afgehandeld via /resume.`,
+                },
+              ],
               details: { action: "switch", sessionPath: params.sessionPath },
             };
           }
 
           // ── compact ──────────────────────────────────────────────
           case "compact": {
-            onUpdate?.({ content: [{ type: "text" as const, text: "Sessie compacteren..." }] });
+            onUpdate?.({
+              content: [
+                { type: "text" as const, text: "Sessie compacteren..." },
+              ],
+            });
+
+            // Compaction is de enige langdurige operatie van de extensie: die
+            // leent frames van de gedeelde klok tot Pi klaar is.
+            const surface = statusSurfaceFor(ctx.ui);
+            surface?.activity("compact", {
+              label: "compact",
+              message: "Sessie compacteren",
+            });
 
             ctx.compact({
               customInstructions: params.compactInstructions,
               onComplete: (_result) => {
+                surface?.clear("compact");
                 ctx.ui.notify("Compressie voltooid", "success");
               },
               onError: (error) => {
+                surface?.clear("compact");
                 ctx.ui.notify(`Compressie mislukt: ${error.message}`, "error");
               },
             });
 
             return {
-              content: [{
-                type: "text" as const,
-                text: "⏳ Compressie gestart. Dit verloopt asynchroon en wordt gemeld zodra klaar.",
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: "⏳ Compressie gestart. Dit verloopt asynchroon en wordt gemeld zodra klaar.",
+                },
+              ],
               details: { action: "compact" },
             };
           }
 
           // ── navigate ─────────────────────────────────────────────
           case "navigate": {
-            if (!params.entryId) throw new Error("entryId is required for navigate");
-            onUpdate?.({ content: [{ type: "text" as const, text: `Navigeren naar entry ${params.entryId}...` }] });
+            if (!params.entryId)
+              throw new Error("entryId is required for navigate");
+            onUpdate?.({
+              content: [
+                {
+                  type: "text" as const,
+                  text: `Navigeren naar entry ${params.entryId}...`,
+                },
+              ],
+            });
 
             // navigateTree is alleen beschikbaar in command handlers.
             // We instrueren de gebruiker om /tree te gebruiken.
             return {
-              content: [{
-                type: "text" as const,
-                text: [
-                  `🌳 Navigeren naar entry ${params.entryId}:`,
-                  `Gebruik /tree om naar deze entry te navigeren, of klik op de entry in de tree view.`,
-                  `Entry ID: ${params.entryId}`,
-                ].join("\n"),
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: [
+                    `🌳 Navigeren naar entry ${params.entryId}:`,
+                    `Gebruik /tree om naar deze entry te navigeren, of klik op de entry in de tree view.`,
+                    `Entry ID: ${params.entryId}`,
+                  ].join("\n"),
+                },
+              ],
               details: { action: "navigate", entryId: params.entryId },
             };
           }
 
           // ── label ────────────────────────────────────────────────
           case "label": {
-            if (!params.entryId) throw new Error("entryId is required for label");
+            if (!params.entryId)
+              throw new Error("entryId is required for label");
             pi.setLabel(params.entryId, params.label);
             const msg = params.label
               ? `✅ Label "${params.label}" gezet op entry ${params.entryId}`
               : `✅ Label gewist van entry ${params.entryId}`;
             return {
               content: [{ type: "text" as const, text: msg }],
-              details: { action: "label", entryId: params.entryId, label: params.label ?? null },
+              details: {
+                action: "label",
+                entryId: params.entryId,
+                label: params.label ?? null,
+              },
             };
           }
 
@@ -191,17 +271,21 @@ export function registerPiTools(pi: ExtensionAPI) {
             pi.setSessionName(params.name);
             const currentName = pi.getSessionName();
             return {
-              content: [{
-                type: "text" as const,
-                text: `✅ Sessie hernoemd naar: "${currentName}"`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `✅ Sessie hernoemd naar: "${currentName}"`,
+                },
+              ],
               details: { action: "rename", name: currentName },
             };
           }
         }
       } catch (err: any) {
         return {
-          content: [{ type: "text" as const, text: `pi_session error: ${err.message}` }],
+          content: [
+            { type: "text" as const, text: `pi_session error: ${err.message}` },
+          ],
           details: { error: err.message },
           isError: true,
         };
@@ -227,9 +311,27 @@ export function registerPiTools(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       action: StringEnum(["list", "set", "thinking", "providers"] as const),
-      modelId: Type.Optional(Type.String({ description: "Model ID for set action (e.g. 'claude-sonnet-4-20250514')" })),
-      provider: Type.Optional(Type.String({ description: "Provider name for set action (e.g. 'anthropic')" })),
-      level: Type.Optional(StringEnum(["off", "minimal", "low", "medium", "high", "xhigh"] as const)),
+      modelId: Type.Optional(
+        Type.String({
+          description:
+            "Model ID for set action (e.g. 'claude-sonnet-4-20250514')",
+        })
+      ),
+      provider: Type.Optional(
+        Type.String({
+          description: "Provider name for set action (e.g. 'anthropic')",
+        })
+      ),
+      level: Type.Optional(
+        StringEnum([
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+        ] as const)
+      ),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       try {
@@ -238,14 +340,18 @@ export function registerPiTools(pi: ExtensionAPI) {
             const allModels = ctx.modelRegistry.getAll();
             const currentModel = ctx.model;
             const lines = allModels.map((m) => {
-              const isCurrent = m.id === currentModel?.id && m.provider === currentModel?.provider;
+              const isCurrent =
+                m.id === currentModel?.id &&
+                m.provider === currentModel?.provider;
               return `${isCurrent ? "→ " : "  "}${m.provider}/${m.id}${m.name ? ` (${m.name})` : ""}`;
             });
             return {
-              content: [{
-                type: "text" as const,
-                text: `**Beschikbare modellen (${allModels.length}):**\n${lines.join("\n")}`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `**Beschikbare modellen (${allModels.length}):**\n${lines.join("\n")}`,
+                },
+              ],
               details: { models: allModels, current: currentModel },
             };
           }
@@ -256,10 +362,12 @@ export function registerPiTools(pi: ExtensionAPI) {
             const model = ctx.modelRegistry.find(provider, params.modelId);
             if (!model) {
               return {
-                content: [{
-                  type: "text" as const,
-                  text: `❌ Model ${provider}/${params.modelId} niet gevonden. Gebruik pi_model list om beschikbare modellen te zien.`,
-                }],
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `❌ Model ${provider}/${params.modelId} niet gevonden. Gebruik pi_model list om beschikbare modellen te zien.`,
+                  },
+                ],
                 details: { error: "model not found" },
                 isError: true,
               };
@@ -267,38 +375,46 @@ export function registerPiTools(pi: ExtensionAPI) {
             const success = await pi.setModel(model);
             if (!success) {
               return {
-                content: [{
-                  type: "text" as const,
-                  text: `❌ Geen API key beschikbaar voor model ${provider}/${params.modelId}`,
-                }],
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `❌ Geen API key beschikbaar voor model ${provider}/${params.modelId}`,
+                  },
+                ],
                 details: { error: "no API key" },
                 isError: true,
               };
             }
             return {
-              content: [{
-                type: "text" as const,
-                text: `✅ Model gewisseld naar: ${provider}/${params.modelId}`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `✅ Model gewisseld naar: ${provider}/${params.modelId}`,
+                },
+              ],
               details: { action: "set", model: model },
             };
           }
 
           case "thinking": {
-            if (!params.level) throw new Error("level is required for thinking");
+            if (!params.level)
+              throw new Error("level is required for thinking");
             const previous = pi.getThinkingLevel();
             pi.setThinkingLevel(params.level);
             return {
-              content: [{
-                type: "text" as const,
-                text: `✅ Thinking level gewijzigd: ${previous} → ${params.level}`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `✅ Thinking level gewijzigd: ${previous} → ${params.level}`,
+                },
+              ],
               details: { action: "thinking", previous, current: params.level },
             };
           }
 
           case "providers": {
-            const line = "Providers worden beheerd via pi.registerProvider() in extensies. " +
+            const line =
+              "Providers worden beheerd via pi.registerProvider() in extensies. " +
               "Gebruik ctx.modelRegistry voor de actuele lijst.";
             return {
               content: [{ type: "text" as const, text: line }],
@@ -308,7 +424,9 @@ export function registerPiTools(pi: ExtensionAPI) {
         }
       } catch (err: any) {
         return {
-          content: [{ type: "text" as const, text: `pi_model error: ${err.message}` }],
+          content: [
+            { type: "text" as const, text: `pi_model error: ${err.message}` },
+          ],
           details: { error: err.message },
           isError: true,
         };
@@ -325,7 +443,8 @@ export function registerPiTools(pi: ExtensionAPI) {
       "activate/deactivate tools, and inspect tool details. " +
       "Pi toolbeheer — lijst alle tools, activeer of deactiveer ze, inspecteer details. " +
       "in plaats van drivers te kiezen, beheer je welke tools de LLM heeft.",
-    promptSnippet: "List, activate, or deactivate Pi tools that the LLM can call",
+    promptSnippet:
+      "List, activate, or deactivate Pi tools that the LLM can call",
     promptGuidelines: [
       "Use pi_tool list to see all available tools and which are active.",
       "Use pi_tool set_active to enable or disable specific tools.",
@@ -334,10 +453,15 @@ export function registerPiTools(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       action: StringEnum(["list", "set_active", "inspect"] as const),
-      toolNames: Type.Optional(Type.Array(Type.String(), {
-        description: "Tool names for set_active (the only tools that will be active)",
-      })),
-      toolName: Type.Optional(Type.String({ description: "Tool name for inspect" })),
+      toolNames: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "Tool names for set_active (the only tools that will be active)",
+        })
+      ),
+      toolName: Type.Optional(
+        Type.String({ description: "Tool name for inspect" })
+      ),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
       try {
@@ -347,14 +471,18 @@ export function registerPiTools(pi: ExtensionAPI) {
             const active = pi.getActiveTools();
             const activeNames = new Set(active.map((t) => t.name));
             const lines = all.map((t) => {
-              const status = activeNames.has(t.name) ? "✅ actief" : "⬜ inactief";
+              const status = activeNames.has(t.name)
+                ? "✅ actief"
+                : "⬜ inactief";
               return `${status} — **${t.name}**: ${t.description?.split("\n")[0] ?? "(geen beschrijving)"}`;
             });
             return {
-              content: [{
-                type: "text" as const,
-                text: `**Tools (${active.length}/${all.length} actief):**\n${lines.join("\n")}`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `**Tools (${active.length}/${all.length} actief):**\n${lines.join("\n")}`,
+                },
+              ],
               details: { all, active: activeNames },
             };
           }
@@ -366,43 +494,60 @@ export function registerPiTools(pi: ExtensionAPI) {
             pi.setActiveTools(params.toolNames);
             const active = pi.getActiveTools();
             return {
-              content: [{
-                type: "text" as const,
-                text: `✅ Actieve tools ingesteld (${active.length} tools actief): ${active.map((t) => t.name).join(", ")}`,
-              }],
-              details: { action: "set_active", active: active.map((t) => t.name) },
+              content: [
+                {
+                  type: "text" as const,
+                  text: `✅ Actieve tools ingesteld (${active.length} tools actief): ${active.map((t) => t.name).join(", ")}`,
+                },
+              ],
+              details: {
+                action: "set_active",
+                active: active.map((t) => t.name),
+              },
             };
           }
 
           case "inspect": {
-            if (!params.toolName) throw new Error("toolName is required for inspect");
+            if (!params.toolName)
+              throw new Error("toolName is required for inspect");
             const all = pi.getAllTools();
             const tool = all.find((t) => t.name === params.toolName);
             if (!tool) {
               return {
-                content: [{ type: "text" as const, text: `❌ Tool "${params.toolName}" niet gevonden` }],
+                content: [
+                  {
+                    type: "text" as const,
+                    text: `❌ Tool "${params.toolName}" niet gevonden`,
+                  },
+                ],
                 details: { error: "tool not found" },
                 isError: true,
               };
             }
-            const isActive = pi.getActiveTools().some((t) => t.name === tool.name);
+            const isActive = pi
+              .getActiveTools()
+              .some((t) => t.name === tool.name);
             return {
-              content: [{
-                type: "text" as const,
-                text: [
-                  `**Tool: ${tool.name}**`,
-                  `- Status: ${isActive ? "✅ actief" : "⬜ inactief"}`,
-                  `- Beschrijving: ${tool.description ?? "(geen)"}`,
-                  `- Parameters: ${tool.parameters ? Object.keys(tool.parameters.properties ?? {}).join(", ") : "(geen)"}`,
-                ].join("\n"),
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: [
+                    `**Tool: ${tool.name}**`,
+                    `- Status: ${isActive ? "✅ actief" : "⬜ inactief"}`,
+                    `- Beschrijving: ${tool.description ?? "(geen)"}`,
+                    `- Parameters: ${tool.parameters ? Object.keys(tool.parameters.properties ?? {}).join(", ") : "(geen)"}`,
+                  ].join("\n"),
+                },
+              ],
               details: { tool, isActive },
             };
           }
         }
       } catch (err: any) {
         return {
-          content: [{ type: "text" as const, text: `pi_tool error: ${err.message}` }],
+          content: [
+            { type: "text" as const, text: `pi_tool error: ${err.message}` },
+          ],
           details: { error: err.message },
           isError: true,
         };
@@ -429,9 +574,15 @@ export function registerPiTools(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       action: StringEnum(["save", "restore", "diff", "history"] as const),
-      key: Type.Optional(Type.String({ description: "State key/name for save/restore/diff" })),
-      data: Type.Optional(Type.Any({ description: "JSON-serializable data to save" })),
-      entryId: Type.Optional(Type.String({ description: "Entry ID for diff/history targeting" })),
+      key: Type.Optional(
+        Type.String({ description: "State key/name for save/restore/diff" })
+      ),
+      data: Type.Optional(
+        Type.Any({ description: "JSON-serializable data to save" })
+      ),
+      entryId: Type.Optional(
+        Type.String({ description: "Entry ID for diff/history targeting" })
+      ),
     }),
     async execute(_toolCallId, params, _signal, onUpdate, ctx) {
       try {
@@ -446,10 +597,12 @@ export function registerPiTools(pi: ExtensionAPI) {
             };
             pi.appendEntry(stateKey, data);
             return {
-              content: [{
-                type: "text" as const,
-                text: `✅ Toestand "${stateKey}" opgeslagen:\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `✅ Toestand "${stateKey}" opgeslagen:\n\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``,
+                },
+              ],
               details: { action: "save", key: stateKey, data },
             };
           }
@@ -461,16 +614,27 @@ export function registerPiTools(pi: ExtensionAPI) {
             for (const entry of ctx.sessionManager.getEntries()) {
               if (entry.type === "custom" && entry.customType === stateKey) {
                 return {
-                  content: [{
-                    type: "text" as const,
-                    text: `✅ Toestand "${stateKey}" gevonden:\n\`\`\`json\n${JSON.stringify(entry.data, null, 2)}\n\`\`\``,
-                  }],
-                  details: { action: "restore", key: stateKey, data: entry.data },
+                  content: [
+                    {
+                      type: "text" as const,
+                      text: `✅ Toestand "${stateKey}" gevonden:\n\`\`\`json\n${JSON.stringify(entry.data, null, 2)}\n\`\`\``,
+                    },
+                  ],
+                  details: {
+                    action: "restore",
+                    key: stateKey,
+                    data: entry.data,
+                  },
                 };
               }
             }
             return {
-              content: [{ type: "text" as const, text: `❌ Toestand "${stateKey}" niet gevonden in sessie` }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `❌ Toestand "${stateKey}" niet gevonden in sessie`,
+                },
+              ],
               details: { error: "state not found" },
               isError: true,
             };
@@ -484,12 +648,14 @@ export function registerPiTools(pi: ExtensionAPI) {
                 ? entries.find((e) => (e as any).id === params.entryId)
                 : entries[entries.length - 1];
               return {
-                content: [{
-                  type: "text" as const,
-                  text: targetEntry
-                    ? `**Huidige sessie staat:**\n- Entries: ${entries.length}\n- Branch: ${ctx.sessionManager.getBranch().length}\n- Leaf: ${ctx.sessionManager.getLeafId()}`
-                    : "Geen entry om te vergelijken",
-                }],
+                content: [
+                  {
+                    type: "text" as const,
+                    text: targetEntry
+                      ? `**Huidige sessie staat:**\n- Entries: ${entries.length}\n- Branch: ${ctx.sessionManager.getBranch().length}\n- Leaf: ${ctx.sessionManager.getLeafId()}`
+                      : "Geen entry om te vergelijken",
+                  },
+                ],
                 details: { entries, target: targetEntry },
               };
             }
@@ -497,16 +663,28 @@ export function registerPiTools(pi: ExtensionAPI) {
             for (const entry of ctx.sessionManager.getEntries()) {
               if (entry.type === "custom" && entry.customType === params.key) {
                 return {
-                  content: [{
-                    type: "text" as const,
-                    text: `**Diff met "${params.key}":**\nOpgeslagen toestand gevonden — vergelijk handmatig via pi_session inspect.`,
-                  }],
-                  details: { savedState: entry.data, currentState: { entries: ctx.sessionManager.getEntries().length } },
+                  content: [
+                    {
+                      type: "text" as const,
+                      text: `**Diff met "${params.key}":**\nOpgeslagen toestand gevonden — vergelijk handmatig via pi_session inspect.`,
+                    },
+                  ],
+                  details: {
+                    savedState: entry.data,
+                    currentState: {
+                      entries: ctx.sessionManager.getEntries().length,
+                    },
+                  },
                 };
               }
             }
             return {
-              content: [{ type: "text" as const, text: `❌ Geen opgeslagen toestand "${params.key}" om mee te vergelijken` }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `❌ Geen opgeslagen toestand "${params.key}" om mee te vergelijken`,
+                },
+              ],
               details: { error: "state not found" },
               isError: true,
             };
@@ -515,25 +693,33 @@ export function registerPiTools(pi: ExtensionAPI) {
           case "history": {
             const entries = ctx.sessionManager.getEntries();
             const customEntries = entries.filter((e) => e.type === "custom");
-            const stateEntries = customEntries.filter((e) => (e as any).customType?.startsWith("state-"));
+            const stateEntries = customEntries.filter((e) =>
+              (e as any).customType?.startsWith("state-")
+            );
             const lines = stateEntries.map((e, i) => {
               const entry = e as any;
               return `${i + 1}. **${entry.customType}** — ${JSON.stringify(entry.data)}`;
             });
             return {
-              content: [{
-                type: "text" as const,
-                text: `**State geschiedenis (${stateEntries.length} entries):**\n${
-                  lines.length > 0 ? lines.join("\n") : "(nog geen state opgeslagen)"
-                }`,
-              }],
+              content: [
+                {
+                  type: "text" as const,
+                  text: `**State geschiedenis (${stateEntries.length} entries):**\n${
+                    lines.length > 0
+                      ? lines.join("\n")
+                      : "(nog geen state opgeslagen)"
+                  }`,
+                },
+              ],
               details: { stateEntries },
             };
           }
         }
       } catch (err: any) {
         return {
-          content: [{ type: "text" as const, text: `pi_state error: ${err.message}` }],
+          content: [
+            { type: "text" as const, text: `pi_state error: ${err.message}` },
+          ],
           details: { error: err.message },
           isError: true,
         };
@@ -550,7 +736,8 @@ export function registerPiTools(pi: ExtensionAPI) {
       "tool outputs, and model configuration. " +
       "Pi verificatie — controleer sessie, model, tool en state tegen verwachtingen. " +
       "te controleren, verifieer je Pi's interne toestand.",
-    promptSnippet: "Check Pi session state, model config, or tool output against expectations",
+    promptSnippet:
+      "Check Pi session state, model config, or tool output against expectations",
     promptGuidelines: [
       "Use pi_verify session to check specific session properties.",
       "Use pi_verify model to confirm the model and thinking level are correct.",
@@ -560,10 +747,13 @@ export function registerPiTools(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       action: StringEnum(["session", "model", "tool", "state"] as const),
-      expectations: Type.Optional(Type.Record(Type.String(), Type.Any(), {
-        description: "Expected state key-value pairs to check against. " +
-          "E.g. {'entries.gt': 5, 'modelId': 'claude-sonnet-4-20250514'}",
-      })),
+      expectations: Type.Optional(
+        Type.Record(Type.String(), Type.Any(), {
+          description:
+            "Expected state key-value pairs to check against. " +
+            "E.g. {'entries.gt': 5, 'modelId': 'claude-sonnet-4-20250514'}",
+        })
+      ),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       try {
@@ -576,18 +766,26 @@ export function registerPiTools(pi: ExtensionAPI) {
             const branch = ctx.sessionManager.getBranch();
             checks.push(`✅ Entries: ${entries.length}`);
             checks.push(`✅ Branch lengte: ${branch.length}`);
-            checks.push(`✅ Sessie bestand: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`);
+            checks.push(
+              `✅ Sessie bestand: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`
+            );
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
                 if (key === "entries" && entries.length !== value) {
-                  failures.push(`Entries: verwacht ${value}, werkelijk ${entries.length}`);
+                  failures.push(
+                    `Entries: verwacht ${value}, werkelijk ${entries.length}`
+                  );
                 }
                 if (key === "entries.gt" && entries.length <= value) {
-                  failures.push(`Entries: verwacht > ${value}, werkelijk ${entries.length}`);
+                  failures.push(
+                    `Entries: verwacht > ${value}, werkelijk ${entries.length}`
+                  );
                 }
                 if (key === "entries.lt" && entries.length >= value) {
-                  failures.push(`Entries: verwacht < ${value}, werkelijk ${entries.length}`);
+                  failures.push(
+                    `Entries: verwacht < ${value}, werkelijk ${entries.length}`
+                  );
                 }
               }
             }
@@ -597,19 +795,27 @@ export function registerPiTools(pi: ExtensionAPI) {
           case "model": {
             const currentModel = ctx.model;
             const thinkingLevel = pi.getThinkingLevel();
-            checks.push(`✅ Huidig model: ${currentModel?.provider}/${currentModel?.id}`);
+            checks.push(
+              `✅ Huidig model: ${currentModel?.provider}/${currentModel?.id}`
+            );
             checks.push(`✅ Thinking level: ${thinkingLevel}`);
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
                 if (key === "modelId" && currentModel?.id !== value) {
-                  failures.push(`Model ID: verwacht "${value}", werkelijk "${currentModel?.id}"`);
+                  failures.push(
+                    `Model ID: verwacht "${value}", werkelijk "${currentModel?.id}"`
+                  );
                 }
                 if (key === "provider" && currentModel?.provider !== value) {
-                  failures.push(`Provider: verwacht "${value}", werkelijk "${currentModel?.provider}"`);
+                  failures.push(
+                    `Provider: verwacht "${value}", werkelijk "${currentModel?.provider}"`
+                  );
                 }
                 if (key === "thinkingLevel" && thinkingLevel !== value) {
-                  failures.push(`Thinking level: verwacht "${value}", werkelijk "${thinkingLevel}"`);
+                  failures.push(
+                    `Thinking level: verwacht "${value}", werkelijk "${thinkingLevel}"`
+                  );
                 }
               }
             }
@@ -620,7 +826,7 @@ export function registerPiTools(pi: ExtensionAPI) {
             const all = pi.getAllTools();
             const active = pi.getActiveTools();
             const activeNames = new Set(active.map((t) => t.name));
-            checks.push(`✅ Tools: ${active.size}/${all.length} actief`);
+            checks.push(`✅ Tools: ${active.length}/${all.length} actief`);
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
@@ -638,9 +844,13 @@ export function registerPiTools(pi: ExtensionAPI) {
                   const expected = Array.isArray(value) ? value : [value];
                   for (const name of expected) {
                     if (activeNames.has(name)) {
-                      failures.push(`Tool "${name}" is actief, maar zou inactief moeten zijn`);
+                      failures.push(
+                        `Tool "${name}" is actief, maar zou inactief moeten zijn`
+                      );
                     } else {
-                      checks.push(`✅ Tool "${name}" is inactief (zoals verwacht)`);
+                      checks.push(
+                        `✅ Tool "${name}" is inactief (zoals verwacht)`
+                      );
                     }
                   }
                 }
@@ -656,13 +866,19 @@ export function registerPiTools(pi: ExtensionAPI) {
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
-                const found = customEntries.some((e) => (e as any).customType === key);
+                const found = customEntries.some(
+                  (e) => (e as any).customType === key
+                );
                 if (value === true && !found) {
                   failures.push(`State "${key}" is niet gevonden in sessie`);
                 } else if (value === false && found) {
-                  failures.push(`State "${key}" is gevonden, maar zou niet moeten bestaan`);
+                  failures.push(
+                    `State "${key}" is gevonden, maar zou niet moeten bestaan`
+                  );
                 } else {
-                  checks.push(`✅ State "${key}": ${found ? "gevonden" : "niet aanwezig (zoals verwacht)"}`);
+                  checks.push(
+                    `✅ State "${key}": ${found ? "gevonden" : "niet aanwezig (zoals verwacht)"}`
+                  );
                 }
               }
             }
@@ -671,18 +887,39 @@ export function registerPiTools(pi: ExtensionAPI) {
         }
 
         const passed = failures.length === 0;
+        const total = checks.length + failures.length;
+        // De uitslag landt ook op de statusregel: de meter loopt naar de
+        // verhouding geslaagd/totaal en ruimt zichzelf daarna op.
+        statusSurfaceFor(ctx.ui)?.ramp("verify", {
+          label: "verify",
+          message: `${checks.length}/${total} checks geslaagd`,
+          progress: total === 0 ? 1 : checks.length / total,
+        });
+
         return {
           content: [
             { type: "text" as const, text: checks.join("\n") },
             ...(failures.length > 0
-              ? [{ type: "text" as const, text: `\n❌ **${failures.length} verificatie(s) mislukt:**\n${failures.join("\n")}` }]
-              : [{ type: "text" as const, text: "\n✅ **Alle verificaties geslaagd**" }]),
+              ? [
+                  {
+                    type: "text" as const,
+                    text: `\n❌ **${failures.length} verificatie(s) mislukt:**\n${failures.join("\n")}`,
+                  },
+                ]
+              : [
+                  {
+                    type: "text" as const,
+                    text: "\n✅ **Alle verificaties geslaagd**",
+                  },
+                ]),
           ],
           details: { action: params.action, checks, failures, passed },
         };
       } catch (err: any) {
         return {
-          content: [{ type: "text" as const, text: `pi_verify error: ${err.message}` }],
+          content: [
+            { type: "text" as const, text: `pi_verify error: ${err.message}` },
+          ],
           details: { error: err.message },
           isError: true,
         };

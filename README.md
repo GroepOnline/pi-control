@@ -35,7 +35,11 @@ The hero above is the operating contract: capture current state, change the smal
 ### Verify what Pi is actually running
 
 ```json
-{"tool":"pi_verify","action":"session","expectations":{"entries.gt":5}}
+{
+  "tool": "pi_verify",
+  "action": "session",
+  "expectations": { "entries.gt": 5 }
+}
 ```
 
 ### Change thinking level and prove it stuck
@@ -48,7 +52,7 @@ The hero above is the operating contract: capture current state, change the smal
 ### Gate the toolset for a bounded run
 
 ```json
-{"tool":"pi_tool","action":"set_active","tools":["read","bash"]}
+{ "tool": "pi_tool", "action": "set_active", "tools": ["read", "bash"] }
 ```
 
 `set_active` replaces the full active tool set, so inspect first and keep the set as small as the task allows.
@@ -64,65 +68,77 @@ The hero above is the operating contract: capture current state, change the smal
 
 There is no daemon and no second state store. Pi Control works against Pi's own session tree, model registry, tool inventory and runtime state.
 
+## The terminal surface
+
+The status line is part of the product, so it moves like one instrument instead of a set of strings that change between states.
+
+- **One clock.** Every animation leases frames from a single scheduler and releases them; no component owns a timer. With nothing animating, the clock stops and the status key is empty.
+- **Time-based phase.** A movement's phase comes from elapsed wall-clock time, not from a frame counter, so a slow frame slows the animation instead of jumping it.
+- **Design tokens.** Durations, easing curves, amplitudes, cadence, column widths and glyph sets live in `extensions/pi-control/motion/tokens.ts`. Renderers pick a name, never a number.
+- **Sub-cell glyphs.** Progress uses braille density (2 dots per cell) and eighth blocks, so a meter reads as continuous rather than stepped.
+- **Steady width.** Label, meter, message and elapsed-time columns keep their width, so a line never shifts when progress becomes determinate or a message gets longer.
+
+The full model, including the audit of every render entry point, is in [docs/motion.md](docs/motion.md).
+
 ## Commands
 
-| Command | Purpose |
-| --- | --- |
-| `/pi-demo` | Demonstrate a concrete Pi workflow or feature with explicit scope, model, and verification commitments. |
+| Command      | Purpose                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `/pi-demo`   | Demonstrate a concrete Pi workflow or feature with explicit scope, model, and verification commitments.                     |
 | `/pi-verify` | Test a claim about Pi runtime behavior and report evidence. A well-evidenced "this does not work" is as valuable as a pass. |
-| `/pi-qa` | Run a structured QA flow step by step and report PASS/FAIL with evidence. |
+| `/pi-qa`     | Run a structured QA flow step by step and report PASS/FAIL with evidence.                                                   |
 
 ## Agent tools
 
 ### `pi_session` — manage sessions
 
-| Action | Description |
-| --- | --- |
-| `list` | List available sessions. |
-| `inspect` | Show current session details (entry count, branch, model). |
-| `fork` | Fork from an entry into a new session. |
-| `switch` | Switch to another session. |
-| `compact` | Compact the current session. |
-| `navigate` | Move through the session tree. |
-| `label` | Set or clear a label on an entry. |
-| `rename` | Rename the session. |
+| Action     | Description                                                |
+| ---------- | ---------------------------------------------------------- |
+| `list`     | List available sessions.                                   |
+| `inspect`  | Show current session details (entry count, branch, model). |
+| `fork`     | Fork from an entry into a new session.                     |
+| `switch`   | Switch to another session.                                 |
+| `compact`  | Compact the current session.                               |
+| `navigate` | Move through the session tree.                             |
+| `label`    | Set or clear a label on an entry.                          |
+| `rename`   | Rename the session.                                        |
 
 ### `pi_model` — control model and thinking
 
-| Action | Description |
-| --- | --- |
-| `list` | List available models. |
+| Action      | Description                |
+| ----------- | -------------------------- |
+| `list`      | List available models.     |
 | `providers` | Show registered providers. |
-| `set` | Switch the active model. |
-| `thinking` | Change the thinking level. |
+| `set`       | Switch the active model.   |
+| `thinking`  | Change the thinking level. |
 
 ### `pi_tool` — gate the active toolset
 
-| Action | Description |
-| --- | --- |
-| `list` | Show all tools and their active/inactive status. |
-| `inspect` | Show details for a specific tool. |
-| `set_active` | Replace the complete active tool set. |
+| Action       | Description                                      |
+| ------------ | ------------------------------------------------ |
+| `list`       | Show all tools and their active/inactive status. |
+| `inspect`    | Show details for a specific tool.                |
+| `set_active` | Replace the complete active tool set.            |
 
 > `set_active` is a **replacement**, not a toggle: it defines the full set of active tools. Inspect first, then set the smallest set you need.
 
 ### `pi_state` — snapshot, diff, restore
 
-| Action | Description |
-| --- | --- |
-| `save` | Save a named snapshot of runtime state (label, summary, data). |
-| `restore` | Restore a saved snapshot. |
-| `diff` | Compare two state snapshots. |
-| `history` | Show the change history. |
+| Action    | Description                                                    |
+| --------- | -------------------------------------------------------------- |
+| `save`    | Save a named snapshot of runtime state (label, summary, data). |
+| `restore` | Restore a saved snapshot.                                      |
+| `diff`    | Compare two state snapshots.                                   |
+| `history` | Show the change history.                                       |
 
 ### `pi_verify` — assert runtime expectations
 
-| Action | Description |
-| --- | --- |
+| Action    | Description                                                |
+| --------- | ---------------------------------------------------------- |
 | `session` | Assert session properties (entry counts, model, settings). |
-| `model` | Assert the active model and thinking level. |
-| `tool` | Assert tool output matched expectations. |
-| `state` | Assert state snapshot properties. |
+| `model`   | Assert the active model and thinking level.                |
+| `tool`    | Assert tool output matched expectations.                   |
+| `state`   | Assert state snapshot properties.                          |
 
 ## Guardrails
 
@@ -149,12 +165,12 @@ Every state-changing action is deliberate: switching models, replacing tools, re
 
 `pi-control` owns **runtime control and verification**. The wider GroepOnline Pi suite:
 
-| Package | Role |
-| --- | --- |
-| [`@groeponline/pi-wishcraft`](https://github.com/GroepOnline/pi-wishcraft) | Operator cockpit: powerline status bar, session queue, Skill Studio, ideas inbox |
-| [`@groeponline/pi-missions`](https://github.com/GroepOnline/pi-missions) | Durable missions that survive context resets |
-| [`@groeponline/pi-agent-control-extension`](https://github.com/GroepOnline/pi-agent-control-extension) | Browser/terminal capture, QA evidence recipes, showcase rendering |
-| [`@groeponline/pi-tools`](https://github.com/GroepOnline/pi-tools) | Shared Pi tooling |
+| Package                                                                                                | Role                                                                             |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| [`@groeponline/pi-wishcraft`](https://github.com/GroepOnline/pi-wishcraft)                             | Operator cockpit: powerline status bar, session queue, Skill Studio, ideas inbox |
+| [`@groeponline/pi-missions`](https://github.com/GroepOnline/pi-missions)                               | Durable missions that survive context resets                                     |
+| [`@groeponline/pi-agent-control-extension`](https://github.com/GroepOnline/pi-agent-control-extension) | Browser/terminal capture, QA evidence recipes, showcase rendering                |
+| [`@groeponline/pi-tools`](https://github.com/GroepOnline/pi-tools)                                     | Shared Pi tooling                                                                |
 
 The flow: `idea (pi-wishcraft) → durable mission (pi-missions) → execution → runtime & evidence verification (pi-control / pi-agent-control-extension)`.
 
@@ -166,6 +182,7 @@ extensions/pi-control/
   tools.ts        the five structured agent tools
   guardrails.ts   lifecycle and tool-call safety hooks
   commands/       /pi-demo, /pi-verify, /pi-qa
+  motion/         one clock, design tokens, sub-cell glyphs, status surface
 skills/pi-control/
   SKILL.md        packaged operating guidance
 ```
