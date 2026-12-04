@@ -239,13 +239,14 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       const tool = pi._tools.find((t: any) => t.name === "pi_verify");
       const result = await tool.execute(
         "tc-1",
-        { action: "session" },
+        { action: "session", expectations: { entries: 0 } },
         new AbortController().signal,
         undefined,
         ctx
       );
       expect(result.content[0].text).toContain("Entries");
       expect(result.details.passed).toBe(true);
+      expect(result.details.checks).toHaveLength(1);
     });
   });
 

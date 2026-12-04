@@ -195,7 +195,14 @@ describe("compact-tool op de gedeelde klok", () => {
 });
 
 describe("verify-uitslag op de statusregel", () => {
-  it("vult de meter naar de verhouding en ruimt daarna op", async () => {
+  it.each([
+    [{ entries: 0 }, "1/1 checks geslaagd"],
+    [{ entries: 0, "entries.gt": 0 }, "1/2 checks geslaagd"],
+    [{ entries: 1 }, "0/1 checks geslaagd"],
+    [undefined, "Geen checks uitgevoerd"],
+    [{}, "Geen checks uitgevoerd"],
+    [{ unknown: true }, "Geen checks uitgevoerd"],
+  ])("telt checks voor %j", async (expectations, message) => {
     vi.useFakeTimers();
     const { registerPiTools } = await import("../../tools");
     const pi = createMockPi();
@@ -207,14 +214,14 @@ describe("verify-uitslag op de statusregel", () => {
 
     await tool.execute(
       "tc-1",
-      { action: "session" },
+      { action: "session", expectations },
       new AbortController().signal,
       undefined,
       ctx
     );
 
     const first = ctx.ui.setStatus.mock.calls[0]![1] as string;
-    expect(first).toContain("checks geslaagd");
+    expect(first).toContain(message);
     expect(cellWidth(first)).toBe(STATUS_WIDTH);
 
     vi.advanceTimersByTime(1000);

@@ -665,7 +665,7 @@ describe("pi_verify", () => {
     expect(tool.label).toBe("Pi Verify");
   });
 
-  it("session verifieert properties", async () => {
+  it("session rapporteert observaties zonder geslaagde checks", async () => {
     const ctx = createMockContext();
     const result = await tool.execute(
       "tc-1",
@@ -675,7 +675,13 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.content[0].text).toContain("Entries");
-    expect(result.details.passed).toBe(true);
+    expect(result.content[1].text).toContain("Geen checks uitgevoerd");
+    expect(result.details).toEqual({
+      action: "session",
+      checks: [],
+      failures: [],
+      passed: false,
+    });
   });
 
   it("session met correcte expectations passeert", async () => {
@@ -687,12 +693,20 @@ describe("pi_verify", () => {
     });
     const result = await tool.execute(
       "tc-1",
-      { action: "session", expectations: { entries: 2 } },
+      {
+        action: "session",
+        expectations: { entries: 2, "entries.gt": 0, "entries.lt": 3 },
+      },
       new AbortController().signal,
       undefined,
       ctx
     );
     expect(result.details.passed).toBe(true);
+    expect(result.details.checks).toEqual([
+      "✅ Entries: verwacht 2, werkelijk 2",
+      "✅ Entries: verwacht > 0, werkelijk 2",
+      "✅ Entries: verwacht < 3, werkelijk 2",
+    ]);
   });
 
   it("session met foute expectations faalt", async () => {
@@ -710,7 +724,10 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.details.passed).toBe(false);
-    expect(result.details.failures.length).toBeGreaterThan(0);
+    expect(result.details.checks).toEqual([]);
+    expect(result.details.failures).toEqual([
+      "Entries: verwacht 5, werkelijk 1",
+    ]);
   });
 
   it("session met entries.gt expectation", async () => {
@@ -757,7 +774,8 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.content[0].text).toContain("Huidig model");
-    expect(result.details.passed).toBe(true);
+    expect(result.details.passed).toBe(false);
+    expect(result.details.checks).toEqual([]);
   });
 
   it("model met correcte expectations", async () => {
@@ -766,25 +784,37 @@ describe("pi_verify", () => {
       "tc-1",
       {
         action: "model",
-        expectations: { modelId: "claude-sonnet-4-20250514" },
+        expectations: {
+          modelId: "claude-sonnet-4-20250514",
+          provider: "anthropic",
+          thinkingLevel: "medium",
+        },
       },
       new AbortController().signal,
       undefined,
       ctx
     );
     expect(result.details.passed).toBe(true);
+    expect(result.details.checks).toHaveLength(3);
   });
 
   it("model met foute expectations faalt", async () => {
     const ctx = createMockContext();
     const result = await tool.execute(
       "tc-1",
-      { action: "model", expectations: { modelId: "gpt-4o" } },
+      {
+        action: "model",
+        expectations: { modelId: "gpt-4o", provider: "anthropic" },
+      },
       new AbortController().signal,
       undefined,
       ctx
     );
     expect(result.details.passed).toBe(false);
+    expect(result.details.checks).toEqual([
+      '✅ Provider: verwacht "anthropic", werkelijk "anthropic"',
+    ]);
+    expect(result.details.failures).toHaveLength(1);
   });
 
   it("tool verifieert actieve tools", async () => {
@@ -797,7 +827,8 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.content[0].text).toContain("Tools");
-    expect(result.details.passed).toBe(true);
+    expect(result.details.passed).toBe(false);
+    expect(result.details.checks).toEqual([]);
   });
 
   it("tool met activeTools expectation", async () => {
@@ -810,6 +841,7 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.details.passed).toBe(true);
+    expect(result.details.checks).toEqual(['✅ Tool "pi_session" is actief']);
   });
 
   it("tool met inactiveTools expectation", async () => {
@@ -823,6 +855,9 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.details.passed).toBe(true);
+    expect(result.details.checks).toEqual([
+      '✅ Tool "pi_session" is inactief (zoals verwacht)',
+    ]);
   });
 
   it("state verifieert custom entries", async () => {
@@ -840,6 +875,22 @@ describe("pi_verify", () => {
       ctx
     );
     expect(result.details.passed).toBe(true);
+    expect(result.details.checks).toEqual(['✅ State "ckpt-1": gevonden']);
+  });
+
+  it("state telt een niet-booleaanse waarde niet als check", async () => {
+    const result = await tool.execute(
+      "tc-1",
+      { action: "state", expectations: { "ckpt-1": "present" } },
+      new AbortController().signal,
+      undefined,
+      createMockContext()
+    );
+    expect(result.content[0].text).toContain("Custom entries");
+    expect(result.content[1].text).toContain("Geen checks uitgevoerd");
+    expect(result.details.checks).toEqual([]);
+    expect(result.details.failures).toEqual([]);
+    expect(result.details.passed).toBe(false);
   });
 
   it("state faalt als state niet bestaat", async () => {

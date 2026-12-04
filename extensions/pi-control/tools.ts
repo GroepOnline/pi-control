@@ -757,33 +757,44 @@ export function registerPiTools(pi: ExtensionAPI) {
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       try {
+        const observations: string[] = [];
         const checks: string[] = [];
         const failures: string[] = [];
+        const recordAssertion = (failed: boolean, message: string) => {
+          if (failed) {
+            failures.push(message);
+            return;
+          }
+          checks.push(`✅ ${message}`);
+        };
 
         switch (params.action) {
           case "session": {
             const entries = ctx.sessionManager.getEntries();
             const branch = ctx.sessionManager.getBranch();
-            checks.push(`✅ Entries: ${entries.length}`);
-            checks.push(`✅ Branch lengte: ${branch.length}`);
-            checks.push(
-              `✅ Sessie bestand: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`
+            observations.push(
+              `Entries: ${entries.length}`,
+              `Branch lengte: ${branch.length}`,
+              `Sessie bestand: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`
             );
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
-                if (key === "entries" && entries.length !== value) {
-                  failures.push(
+                if (key === "entries") {
+                  recordAssertion(
+                    entries.length !== value,
                     `Entries: verwacht ${value}, werkelijk ${entries.length}`
                   );
                 }
-                if (key === "entries.gt" && entries.length <= value) {
-                  failures.push(
+                if (key === "entries.gt") {
+                  recordAssertion(
+                    entries.length <= value,
                     `Entries: verwacht > ${value}, werkelijk ${entries.length}`
                   );
                 }
-                if (key === "entries.lt" && entries.length >= value) {
-                  failures.push(
+                if (key === "entries.lt") {
+                  recordAssertion(
+                    entries.length >= value,
                     `Entries: verwacht < ${value}, werkelijk ${entries.length}`
                   );
                 }
@@ -795,25 +806,28 @@ export function registerPiTools(pi: ExtensionAPI) {
           case "model": {
             const currentModel = ctx.model;
             const thinkingLevel = pi.getThinkingLevel();
-            checks.push(
-              `✅ Huidig model: ${currentModel?.provider}/${currentModel?.id}`
+            observations.push(
+              `Huidig model: ${currentModel?.provider}/${currentModel?.id}`,
+              `Thinking level: ${thinkingLevel}`
             );
-            checks.push(`✅ Thinking level: ${thinkingLevel}`);
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
-                if (key === "modelId" && currentModel?.id !== value) {
-                  failures.push(
+                if (key === "modelId") {
+                  recordAssertion(
+                    currentModel?.id !== value,
                     `Model ID: verwacht "${value}", werkelijk "${currentModel?.id}"`
                   );
                 }
-                if (key === "provider" && currentModel?.provider !== value) {
-                  failures.push(
+                if (key === "provider") {
+                  recordAssertion(
+                    currentModel?.provider !== value,
                     `Provider: verwacht "${value}", werkelijk "${currentModel?.provider}"`
                   );
                 }
-                if (key === "thinkingLevel" && thinkingLevel !== value) {
-                  failures.push(
+                if (key === "thinkingLevel") {
+                  recordAssertion(
+                    thinkingLevel !== value,
                     `Thinking level: verwacht "${value}", werkelijk "${thinkingLevel}"`
                   );
                 }
@@ -826,7 +840,7 @@ export function registerPiTools(pi: ExtensionAPI) {
             const all = pi.getAllTools();
             const active = pi.getActiveTools();
             const activeNames = new Set(active.map((t) => t.name));
-            checks.push(`✅ Tools: ${active.length}/${all.length} actief`);
+            observations.push(`Tools: ${active.length}/${all.length} actief`);
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
@@ -862,10 +876,11 @@ export function registerPiTools(pi: ExtensionAPI) {
           case "state": {
             const entries = ctx.sessionManager.getEntries();
             const customEntries = entries.filter((e) => e.type === "custom");
-            checks.push(`✅ Custom entries: ${customEntries.length}`);
+            observations.push(`Custom entries: ${customEntries.length}`);
 
             if (params.expectations) {
               for (const [key, value] of Object.entries(params.expectations)) {
+                if (typeof value !== "boolean") continue;
                 const found = customEntries.some(
                   (e) => (e as any).customType === key
                 );
@@ -886,32 +901,34 @@ export function registerPiTools(pi: ExtensionAPI) {
           }
         }
 
-        const passed = failures.length === 0;
         const total = checks.length + failures.length;
+        const passed = total > 0 && failures.length === 0;
+        const noChecks = "Geen checks uitgevoerd";
         // De uitslag landt ook op de statusregel: de meter loopt naar de
         // verhouding geslaagd/totaal en ruimt zichzelf daarna op.
         statusSurfaceFor(ctx.ui)?.ramp("verify", {
           label: "verify",
-          message: `${checks.length}/${total} checks geslaagd`,
-          progress: total === 0 ? 1 : checks.length / total,
+          message:
+            total === 0
+              ? noChecks
+              : `${checks.length}/${total} checks geslaagd`,
+          progress: total === 0 ? 0 : checks.length / total,
         });
+
+        const summary =
+          total === 0
+            ? `\n**${noChecks}**`
+            : passed
+              ? "\n✅ **Alle verificaties geslaagd**"
+              : `\n❌ **${failures.length} verificatie(s) mislukt:**\n${failures.join("\n")}`;
 
         return {
           content: [
-            { type: "text" as const, text: checks.join("\n") },
-            ...(failures.length > 0
-              ? [
-                  {
-                    type: "text" as const,
-                    text: `\n❌ **${failures.length} verificatie(s) mislukt:**\n${failures.join("\n")}`,
-                  },
-                ]
-              : [
-                  {
-                    type: "text" as const,
-                    text: "\n✅ **Alle verificaties geslaagd**",
-                  },
-                ]),
+            {
+              type: "text" as const,
+              text: [...observations, ...checks].join("\n"),
+            },
+            { type: "text" as const, text: summary },
           ],
           details: { action: params.action, checks, failures, passed },
         };
