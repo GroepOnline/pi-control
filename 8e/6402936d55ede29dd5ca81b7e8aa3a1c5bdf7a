@@ -1,0 +1,20 @@
+extensions/pi-control/tests/e2e/full-extension.test.ts
+  h_1ef368c051bbc1 242,249
+extensions/pi-control/tests/motion/integration.test.ts
+  h_1ef368c051bbc1 198-205,217,224
+extensions/pi-control/tests/tools.test.ts
+  h_1ef368c051bbc1 668,678-684,696-699,705-709,727-730,777-778,787-791,798,805-808,814-817,830-831,844,858-860,878-893
+extensions/pi-control/tools.ts
+  h_1ef368c051bbc1 760,763-769,775-778,783-785,789-791,795-797,809-811,816-818,822-824,828-830,843,879,883,905-906,911-915,918-924,927-931
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e6402936d55ede29dd5ca81b7e8aa3a1c5bdf7a",
+  "prompts": {},
+  "humans": {
+    "h_1ef368c051bbc1": {
+      "author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
