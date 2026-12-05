@@ -72,10 +72,10 @@ There is no daemon and no second state store. Pi Control works against Pi's own 
 
 The status line is part of the product, so it moves like one instrument instead of a set of strings that change between states.
 
-- **One clock.** Every animation leases frames from a single scheduler and releases them; no component owns a timer. With nothing animating, the clock stops and the status key is empty.
-- **Time-based phase.** A movement's phase comes from elapsed wall-clock time, not from a frame counter, so a slow frame slows the animation instead of jumping it.
+- **One clock.** Every animation leases frames from a single scheduler and releases them; no component owns a timer. When all surfaces are cleared, the clock stops and the status key is empty.
+- **Time-based phase.** A movement's phase comes from elapsed wall-clock time, not from a frame counter, so a late frame skips ahead to the right phase instead of drifting behind.
 - **Design tokens.** Durations, easing curves, amplitudes, cadence, column widths and glyph sets live in `extensions/pi-control/motion/tokens.ts`. Renderers pick a name, never a number.
-- **Sub-cell glyphs.** Progress uses braille density (2 dots per cell) and eighth blocks, so a meter reads as continuous rather than stepped.
+- **Sub-cell glyphs.** Progress uses braille density (2 dots per cell), so a meter reads as continuous rather than stepped.
 - **Steady width.** Label, meter, message and elapsed-time columns keep their width, so a line never shifts when progress becomes determinate or a message gets longer.
 
 The full model, including the audit of every render entry point, is in [docs/motion.md](docs/motion.md).

@@ -89,6 +89,9 @@ export const GLYPHS = {
     dim: "⠢",
     faint: "⠂",
   },
+  // "…" is EAW Ambiguous: één cel in Latin-profielen, twee in CJK-profielen.
+  // De vaste-breedte-garantie gaat uit van het eerste; CJK-terminals kunnen
+  // afwijken.
   ellipsis: "…",
 } as const;
 

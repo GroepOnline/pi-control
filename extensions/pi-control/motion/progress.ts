@@ -31,8 +31,10 @@ export function rampState(
   ramp: Ramp,
   defaults: { durationMs: number; easing: EasingName }
 ): RampState {
-  const from = ramp.from ?? 0;
-  const to = ramp.to ?? 1;
+  const from =
+    typeof ramp.from === "number" && Number.isFinite(ramp.from) ? ramp.from : 0;
+  const to =
+    typeof ramp.to === "number" && Number.isFinite(ramp.to) ? ramp.to : 1;
   const durationMs =
     Number.isFinite(ramp.durationMs) && ramp.durationMs > 0
       ? ramp.durationMs
@@ -41,7 +43,12 @@ export function rampState(
     durationMs,
     from: Math.min(from, to),
     to: Math.max(from, to),
-    easing: ramp.easing ?? defaults.easing,
+    // Begrensde voortgang loopt monotoon; spring mag terugveren en valt daarom
+    // terug op de rol-default.
+    easing:
+      ramp.easing === undefined || ramp.easing === "spring"
+        ? defaults.easing
+        : ramp.easing,
   };
 }
 

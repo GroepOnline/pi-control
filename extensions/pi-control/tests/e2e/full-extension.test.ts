@@ -20,11 +20,25 @@ import {
 
 vi.mock("typebox", () => ({
   Type: {
-    Object: (props: any) => ({ type: "object", properties: props }),
-    Optional: (schema: any) => ({ ...schema, optional: true }),
-    String: (opts?: any) => ({ type: "string", ...opts }),
-    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
-    Record: (keys: any, values: any, opts?: any) => ({
+    Object: (props: Record<string, unknown>) => ({
+      type: "object",
+      properties: props,
+    }),
+    Optional: (schema: Record<string, unknown>) => ({
+      ...schema,
+      optional: true,
+    }),
+    String: (opts?: Record<string, unknown>) => ({ type: "string", ...opts }),
+    Array: (items: unknown, opts?: Record<string, unknown>) => ({
+      type: "array",
+      items,
+      ...opts,
+    }),
+    Record: (
+      keys: unknown,
+      values: unknown,
+      opts?: Record<string, unknown>
+    ) => ({
       type: "record",
       keys,
       values,
@@ -36,11 +50,25 @@ vi.mock("typebox", () => ({
 
 vi.mock("@sinclair/typebox", () => ({
   Type: {
-    Object: (props: any) => ({ type: "object", properties: props }),
-    Optional: (schema: any) => ({ ...schema, optional: true }),
-    String: (opts?: any) => ({ type: "string", ...opts }),
-    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
-    Record: (keys: any, values: any, opts?: any) => ({
+    Object: (props: Record<string, unknown>) => ({
+      type: "object",
+      properties: props,
+    }),
+    Optional: (schema: Record<string, unknown>) => ({
+      ...schema,
+      optional: true,
+    }),
+    String: (opts?: Record<string, unknown>) => ({ type: "string", ...opts }),
+    Array: (items: unknown, opts?: Record<string, unknown>) => ({
+      type: "array",
+      items,
+      ...opts,
+    }),
+    Record: (
+      keys: unknown,
+      values: unknown,
+      opts?: Record<string, unknown>
+    ) => ({
       type: "record",
       keys,
       values,
@@ -56,29 +84,36 @@ vi.mock("@earendil-works/pi-ai", () => ({
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
   SessionManager: { list: async () => [] },
-  isToolCallEventType: (type: string, event: any) => event?.toolName === type,
+  isToolCallEventType: (type: string, event: { toolName?: string } | null) =>
+    event?.toolName === type,
 }));
 
 vi.mock("../../commands/pi-demo", () => ({
-  registerPiDemoCommand: (pi: any) => {
+  registerPiDemoCommand: (pi: {
+    registerCommand: (name: string, command: object) => void;
+  }) => {
     pi.registerCommand("pi-demo", {});
   },
 }));
 
 vi.mock("../../commands/pi-verify", () => ({
-  registerPiVerifyCommand: (pi: any) => {
+  registerPiVerifyCommand: (pi: {
+    registerCommand: (name: string, command: object) => void;
+  }) => {
     pi.registerCommand("pi-verify", {});
   },
 }));
 
 vi.mock("../../commands/pi-qa", () => ({
-  registerPiQaCommand: (pi: any) => {
+  registerPiQaCommand: (pi: {
+    registerCommand: (name: string, command: object) => void;
+  }) => {
     pi.registerCommand("pi-qa", {});
   },
 }));
 
 describe("E2E: Full pi-control extension lifecycle", () => {
-  let pi: any;
+  let pi: ReturnType<typeof createMockPi>;
 
   beforeEach(async () => {
     pi = createMockPi();
@@ -99,12 +134,14 @@ describe("E2E: Full pi-control extension lifecycle", () => {
     });
 
     it("registers all 3 slash commands", () => {
-      const commands = pi.registerCommand.mock.calls.map((c: any) => c[0]);
+      const commands = pi.registerCommand.mock.calls.map(
+        (c: unknown[]) => c[0]
+      );
       expect(commands).toEqual(["pi-demo", "pi-verify", "pi-qa"]);
     });
 
     it("registers guardrail event handlers", () => {
-      const events = pi.on.mock.calls.map((c: any) => c[0]);
+      const events = pi.on.mock.calls.map((c: unknown[]) => c[0]);
       expect(events).toContain("tool_call");
       expect(events).toContain("session_before_switch");
       expect(events).toContain("session_before_fork");
@@ -114,7 +151,7 @@ describe("E2E: Full pi-control extension lifecycle", () => {
     });
 
     it("registers session_start handler for startup notification", () => {
-      const events = pi.on.mock.calls.map((c: any) => c[0]);
+      const events = pi.on.mock.calls.map((c: unknown[]) => c[0]);
       expect(events).toContain("session_start");
     });
   });
@@ -184,7 +221,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
   describe("E2E: Tool execution after full registration", () => {
     it("pi_session list works", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_session");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_session"
+      );
       const result = await tool.execute(
         "tc-1",
         { action: "list" },
@@ -197,7 +236,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_model list works", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_model");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_model"
+      );
       const result = await tool.execute(
         "tc-1",
         { action: "list" },
@@ -210,7 +251,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_tool list works", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_tool");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_tool"
+      );
       const result = await tool.execute(
         "tc-1",
         { action: "list" },
@@ -223,7 +266,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_state save works", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_state");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_state"
+      );
       const result = await tool.execute(
         "tc-1",
         { action: "save", key: "test-ckpt", data: { x: 1 } },
@@ -236,7 +281,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_verify session works", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_verify");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_verify"
+      );
       const result = await tool.execute(
         "tc-1",
         { action: "session", expectations: { entries: 0 } },
@@ -342,7 +389,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_session rejects missing entryId for fork", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_session");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_session"
+      );
       const result = await tool.execute(
         "tc",
         { action: "fork" },
@@ -355,7 +404,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_session rejects missing sessionPath for switch", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_session");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_session"
+      );
       const result = await tool.execute(
         "tc",
         { action: "switch" },
@@ -368,7 +419,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_model rejects missing modelId for set", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_model");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_model"
+      );
       const result = await tool.execute(
         "tc",
         { action: "set" },
@@ -381,7 +434,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_model rejects unknown model", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_model");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_model"
+      );
       const result = await tool.execute(
         "tc",
         { action: "set", modelId: "nonexistent-model" },
@@ -394,7 +449,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_tool rejects missing toolNames for set_active", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_tool");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_tool"
+      );
       const result = await tool.execute(
         "tc",
         { action: "set_active" },
@@ -407,7 +464,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
     it("pi_state rejects missing key for restore", async () => {
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_state");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_state"
+      );
       const result = await tool.execute(
         "tc",
         { action: "restore" },
@@ -425,7 +484,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       ctx.compact = () => {
         throw new Error("compact failed");
       };
-      const tool = pi._tools.find((t: any) => t.name === "pi_session");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_session"
+      );
       const result = await tool.execute(
         "tc",
         { action: "compact" },
@@ -435,12 +496,15 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       );
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("pi_session error");
+      expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
     });
 
     it("pi_model handles setModel failure", async () => {
       pi.setModel = async () => false;
       const ctx = createMockContext();
-      const tool = pi._tools.find((t: any) => t.name === "pi_model");
+      const tool = pi._tools.find(
+        (t: { name: string }) => t.name === "pi_model"
+      );
       const result = await tool.execute(
         "tc",
         { action: "set", modelId: "claude-sonnet-4-20250514" },

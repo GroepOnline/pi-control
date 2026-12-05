@@ -43,8 +43,14 @@ export function easeSpring(
   const p = clamp01(t);
   if (p >= 1) return 1;
   const frequency = 2 * Math.PI;
-  // λ = -ln(overshoot) · ω / π maakt de eerste piek exact de amplitude.
-  const decay = (-Math.log(overshoot) * frequency) / Math.PI;
+  // Alleen 0 < amplitude < 1 geeft een eindige curve; anders valt de veer
+  // terug op de token.
+  const amplitude =
+    Number.isFinite(overshoot) && overshoot > 0 && overshoot < 1
+      ? overshoot
+      : MOTION.amplitude.overshoot;
+  // λ = -ln(amplitude) · ω / π maakt de eerste piek exact de amplitude.
+  const decay = (-Math.log(amplitude) * frequency) / Math.PI;
   const settle =
     Math.cos(frequency * p) + (decay / frequency) * Math.sin(frequency * p);
   return 1 - Math.exp(-decay * p) * settle;
@@ -60,7 +66,9 @@ const EASINGS: Record<EasingName, (t: number) => number> = {
 
 /** Easing bij naam. Onbekende namen falen hard in plaats van stil te vallen. */
 export function ease(name: EasingName, t: number): number {
-  const fn = EASINGS[name];
-  if (!fn) throw new Error(`Onbekende easing: ${String(name)}`);
-  return fn(t);
+  // Eigen sleutels alleen: "toString" en "constructor" zijn geen curves.
+  if (!Object.prototype.hasOwnProperty.call(EASINGS, name)) {
+    throw new Error(`Onbekende easing: ${String(name)}`);
+  }
+  return EASINGS[name](t);
 }

@@ -63,10 +63,14 @@ export function renderStatus(view: StatusView): string {
   ].join(LAYOUT.gap);
 }
 
+let nextSurfaceId = 0;
+
 export class StatusSurface {
   #host: StatusHost;
   #clock: MotionClock;
   #key: string;
+  // Twee surfaces op dezelfde klok en key mogen elkaars lease nooit vervangen.
+  #leasePrefix: string;
   #entries = new Map<string, SurfaceEntry>();
   #lastText: string | null = null;
 
@@ -77,6 +81,7 @@ export class StatusSurface {
     this.#host = host;
     this.#clock = options.clock ?? motionClock;
     this.#key = options.key ?? "pi-control";
+    this.#leasePrefix = `${this.#key}#${(nextSurfaceId += 1)}`;
   }
 
   get owners(): string[] {
@@ -120,7 +125,7 @@ export class StatusSurface {
       },
     };
     entry.release = this.#clock.lease({
-      id: `${this.#key}:${owner}`,
+      id: `${this.#leasePrefix}:${owner}`,
       render: (now) => {
         if (!this.#entries.has(owner)) return;
         entry.view = {
@@ -166,13 +171,18 @@ export class StatusSurface {
       durationMs: MOTION.durations.progress,
       easing: MOTION.easing.progress,
     });
-    const holdMs = options.holdMs ?? MOTION.durations.settle;
+    const holdMs = Math.max(
+      0,
+      Number.isFinite(options.holdMs)
+        ? (options.holdMs ?? 0)
+        : MOTION.durations.settle
+    );
 
     const entry: SurfaceEntry = {
       view: { label: options.label, message: options.message, progress: 0 },
     };
     entry.release = this.#clock.lease({
-      id: `${this.#key}:${owner}`,
+      id: `${this.#leasePrefix}:${owner}`,
       render: (now) => {
         if (!this.#entries.has(owner)) return;
         entry.view = { ...entry.view, progress: progressAt(now, spec, state) };

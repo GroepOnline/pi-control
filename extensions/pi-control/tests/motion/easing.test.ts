@@ -104,7 +104,20 @@ describe("easing-curves", () => {
     expect(easeExpoOut(0.25)).not.toBeCloseTo(easeLinear(0.25), 3);
   });
 
+  it("valt terug op de token-amplitude bij een onbruikbare overshoot", () => {
+    for (const bad of [0, 1, -0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(easeSpring(0.5, bad)).toBe(easeSpring(0.5));
+      expect(Number.isFinite(easeSpring(0.5, bad))).toBe(true);
+    }
+  });
+
   it("faalt hard op een onbekende curve", () => {
     expect(() => ease("bounce" as EasingName, 0.5)).toThrow(/Onbekende easing/);
+    expect(() => ease("toString" as EasingName, 0.5)).toThrow(
+      /Onbekende easing/
+    );
+    expect(() => ease("constructor" as EasingName, 0.5)).toThrow(
+      /Onbekende easing/
+    );
   });
 });

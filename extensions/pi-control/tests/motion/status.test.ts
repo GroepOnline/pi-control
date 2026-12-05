@@ -209,7 +209,7 @@ describe("StatusSurface", () => {
       label: "verify",
       message: "3/4 checks geslaagd",
       progress: 0.75,
-      durationMs: 400,
+      durationMs: 300,
       holdMs: 200,
     });
     expect(clock.size).toBe(1);
@@ -220,16 +220,38 @@ describe("StatusSurface", () => {
     const mid = setStatus.mock.calls.at(-1)![1] as string;
     expect(mid).not.toBe(setStatus.mock.calls[0]![1]);
 
-    advance(399);
+    // durationMs (300) + holdMs (200) is voorbij op het eerste frame na
+    // 500ms; met de defaults (400 + 240) zou de regel dan nog staan.
+    advance(299);
     tick();
     expect(clock.size).toBe(1);
     expect(surface.top?.progress).toBeCloseTo(0.75, 10);
 
-    advance(300);
+    advance(83);
     tick();
     expect(clock.idle).toBe(true);
     expect(pending).toHaveLength(0);
     expect(setStatus).toHaveBeenLastCalledWith("pi-control", "");
+  });
+
+  it("geeft elke surface een eigen lease bij dezelfde owner en key", () => {
+    const { clock, advance, tick } = testClock();
+    const first = testHost();
+    const second = testHost();
+    const surfaceA = new StatusSurface(first.host, { clock });
+    const surfaceB = new StatusSurface(second.host, { clock });
+
+    surfaceA.activity("compact", { label: "compact", message: "A" });
+    surfaceB.activity("compact", { label: "compact", message: "B" });
+    expect(clock.size).toBe(2);
+
+    surfaceA.clear("compact");
+    expect(clock.size).toBe(1);
+
+    advance(1000);
+    tick();
+    const last = second.setStatus.mock.calls.at(-1)![1] as string;
+    expect(last).toContain(" 1s");
   });
 
   it("houdt de cadans van de klok aan", () => {

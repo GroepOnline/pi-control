@@ -41,10 +41,10 @@ export type PolicyDecision =
 
 const ALLOW: PolicyDecision = { kind: "allow" };
 
-const DANGEROUS_BASH_PATTERNS: ReadonlyArray<{
+const DANGEROUS_BASH_PATTERNS: readonly {
   pattern: RegExp;
   reason: string;
-}> = [
+}[] = [
   {
     pattern: /rm\s+-rf\s+\//,
     reason: "rm -rf / is destructief voor het hele systeem",

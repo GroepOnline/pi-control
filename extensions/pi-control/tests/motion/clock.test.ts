@@ -157,6 +157,37 @@ describe("MotionClock", () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 
+  it("laat een vervangen lease staan bij een verouderde release", () => {
+    const { clock } = virtualClock();
+    const first = vi.fn();
+    const second = vi.fn();
+    const releaseFirst = clock.lease({ id: "a", render: first });
+    clock.lease({ id: "a", render: second });
+
+    releaseFirst();
+    expect(clock.size).toBe(1);
+    clock.tick(frameIntervalMs());
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("meldt een render-fout een keer per lease via onError", () => {
+    const onError = vi.fn();
+    const clock = new MotionClock({ now: () => 0, onError });
+    clock.lease({
+      id: "kapot",
+      render: () => {
+        throw new Error("kapot");
+      },
+    });
+
+    const interval = frameIntervalMs();
+    clock.tick(interval);
+    clock.tick(interval * 2);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![0]).toBeInstanceOf(Error);
+    expect(onError.mock.calls[0]![1]).toBe("kapot");
+  });
+
   it("laat een kapotte surface de andere leases niet stoppen", () => {
     const { clock, pending, advance } = virtualClock();
     const healthy = vi.fn();
@@ -217,11 +248,14 @@ describe("MotionClock", () => {
 
   it("houdt het proces niet open en tikt op echte tijd", () => {
     vi.useFakeTimers();
+    const scheduled = vi.spyOn(globalThis, "setTimeout");
     const clock = new MotionClock();
     const render = vi.fn();
     const release = clock.lease({ id: "a", render });
 
     expect(vi.getTimerCount()).toBe(1);
+    const handle = scheduled.mock.results[0]?.value as NodeJS.Timeout;
+    expect(handle.hasRef()).toBe(false);
     vi.advanceTimersByTime(frameIntervalMs());
     expect(render).toHaveBeenCalledTimes(1);
 

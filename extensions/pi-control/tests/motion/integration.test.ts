@@ -14,16 +14,30 @@ import { createMockPi, createMockContext } from "../helpers";
 import { registerGuardrails } from "../../guardrails";
 import { frameIntervalMs } from "../../motion/clock";
 import { cellWidth } from "../../motion/glyphs";
-import { resetMotion } from "../../motion/status";
+import { resetMotion, statusSurfaceFor } from "../../motion/status";
 import { STATUS_WIDTH } from "../../motion/tokens";
 
 vi.mock("typebox", () => ({
   Type: {
-    Object: (props: any) => ({ type: "object", properties: props }),
-    Optional: (schema: any) => ({ ...schema, optional: true }),
-    String: (opts?: any) => ({ type: "string", ...opts }),
-    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
-    Record: (keys: any, values: any, opts?: any) => ({
+    Object: (props: Record<string, unknown>) => ({
+      type: "object",
+      properties: props,
+    }),
+    Optional: (schema: Record<string, unknown>) => ({
+      ...schema,
+      optional: true,
+    }),
+    String: (opts?: Record<string, unknown>) => ({ type: "string", ...opts }),
+    Array: (items: unknown, opts?: Record<string, unknown>) => ({
+      type: "array",
+      items,
+      ...opts,
+    }),
+    Record: (
+      keys: unknown,
+      values: unknown,
+      opts?: Record<string, unknown>
+    ) => ({
       type: "record",
       keys,
       values,
@@ -35,11 +49,25 @@ vi.mock("typebox", () => ({
 
 vi.mock("@sinclair/typebox", () => ({
   Type: {
-    Object: (props: any) => ({ type: "object", properties: props }),
-    Optional: (schema: any) => ({ ...schema, optional: true }),
-    String: (opts?: any) => ({ type: "string", ...opts }),
-    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
-    Record: (keys: any, values: any, opts?: any) => ({
+    Object: (props: Record<string, unknown>) => ({
+      type: "object",
+      properties: props,
+    }),
+    Optional: (schema: Record<string, unknown>) => ({
+      ...schema,
+      optional: true,
+    }),
+    String: (opts?: Record<string, unknown>) => ({ type: "string", ...opts }),
+    Array: (items: unknown, opts?: Record<string, unknown>) => ({
+      type: "array",
+      items,
+      ...opts,
+    }),
+    Record: (
+      keys: unknown,
+      values: unknown,
+      opts?: Record<string, unknown>
+    ) => ({
       type: "record",
       keys,
       values,
@@ -55,7 +83,8 @@ vi.mock("@earendil-works/pi-ai", () => ({
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
   SessionManager: { list: async () => [] },
-  isToolCallEventType: (type: string, event: any) => event?.toolName === type,
+  isToolCallEventType: (type: string, event: { toolName?: string } | null) =>
+    event?.toolName === type,
 }));
 
 const SOURCE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -120,27 +149,48 @@ describe("turn-status op de gedeelde surface", () => {
   });
 
   it("stopt de klok bij session_shutdown", async () => {
+    vi.useFakeTimers();
     const pi = createMockPi();
     registerGuardrails(pi);
     const ctx = createMockContext();
+    statusSurfaceFor(ctx.ui)?.activity("compact", {
+      label: "compact",
+      message: "Sessie compacteren",
+    });
+    expect(vi.getTimerCount()).toBe(1);
 
-    await pi._emit("turn_start", { turnIndex: 1 }, ctx);
     await pi._emit("session_shutdown", {}, ctx);
 
     expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
 describe("compact-tool op de gedeelde klok", () => {
-  let pi: any;
-  let tool: any;
+  let pi: ReturnType<typeof createMockPi>;
+  let tool: {
+    name: string;
+    execute: (
+      toolCallId: string,
+      params: Record<string, unknown>,
+      signal: AbortSignal,
+      onUpdate: unknown,
+      ctx: ReturnType<typeof createMockContext>
+    ) => Promise<{
+      content: { type: string; text: string }[];
+      details: Record<string, unknown>;
+      isError?: boolean;
+    }>;
+  };
 
   beforeEach(async () => {
     vi.useFakeTimers();
     const { registerPiTools } = await import("../../tools");
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((candidate: any) => candidate.name === "pi_session");
+    tool = pi._tools.find(
+      (candidate: { name: string }) => candidate.name === "pi_session"
+    );
   });
 
   it("animeert zolang Pi compact en stopt daarna", async () => {
@@ -172,6 +222,53 @@ describe("compact-tool op de gedeelde klok", () => {
     );
   });
 
+  it("ruimt de status op wanneer compact synchroon faalt", async () => {
+    const ctx = createMockContext({
+      compact: vi.fn(() => {
+        throw new Error("boom");
+      }),
+    });
+    const result = await tool.execute(
+      "tc-1",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+
+    expect(result.isError).toBe(true);
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("laat een verouderde callback de nieuwe compact-indicator staan", async () => {
+    const ctx = createMockContext();
+    await tool.execute(
+      "tc-1",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    await tool.execute(
+      "tc-2",
+      { action: "compact" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+
+    const first = ctx.compact.mock.calls[0]![0];
+    const second = ctx.compact.mock.calls[1]![0];
+    first.onComplete({});
+    expect(vi.getTimerCount()).toBe(1);
+    expect(ctx.ui.setStatus.mock.calls.at(-1)![1]).not.toBe("");
+
+    second.onComplete({});
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+  });
+
   it("laat de meter vallen wanneer compacten faalt", async () => {
     const ctx = createMockContext();
     await tool.execute(
@@ -199,6 +296,7 @@ describe("verify-uitslag op de statusregel", () => {
     [{ entries: 0 }, "1/1 checks geslaagd"],
     [{ entries: 0, "entries.gt": 0 }, "1/2 checks geslaagd"],
     [{ entries: 1 }, "0/1 checks geslaagd"],
+    [{ "entries.gt": "abc" }, "0/1 checks geslaagd"],
     [undefined, "Geen checks uitgevoerd"],
     [{}, "Geen checks uitgevoerd"],
     [{ unknown: true }, "Geen checks uitgevoerd"],
@@ -208,7 +306,7 @@ describe("verify-uitslag op de statusregel", () => {
     const pi = createMockPi();
     registerPiTools(pi);
     const tool = pi._tools.find(
-      (candidate: any) => candidate.name === "pi_verify"
+      (candidate: { name: string }) => candidate.name === "pi_verify"
     );
     const ctx = createMockContext();
 
@@ -239,8 +337,11 @@ describe("determinisme en één klok", () => {
       const code = source
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/(^|\s)\/\/.*$/gm, "$1");
-      if (/setInterval\s*\(/.test(code)) {
-        offenders.push(`${relative(SOURCE_ROOT, file)}: setInterval`);
+      if (
+        /\bset(Interval|Timeout)\s*\(/.test(code) &&
+        !file.endsWith(join("motion", "clock.ts"))
+      ) {
+        offenders.push(`${relative(SOURCE_ROOT, file)}: timer`);
       }
       if (/Math\.random\s*\(/.test(code)) {
         offenders.push(`${relative(SOURCE_ROOT, file)}: Math.random`);

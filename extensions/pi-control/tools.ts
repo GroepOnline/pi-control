@@ -15,6 +15,10 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { statusSurfaceFor } from "./motion";
 
+// Elke compact-run krijgt een eigen owner: een verouderde callback van een
+// eerdere run ruimt dan nooit de indicator van een nieuwere run op.
+let compactRun = 0;
+
 export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_session — Sessiebeheer ─────────────────────────────────────
   pi.registerTool({
@@ -189,22 +193,33 @@ export function registerPiTools(pi: ExtensionAPI) {
             // Compaction is de enige langdurige operatie van de extensie: die
             // leent frames van de gedeelde klok tot Pi klaar is.
             const surface = statusSurfaceFor(ctx.ui);
-            surface?.activity("compact", {
+            const owner = `compact:${(compactRun += 1)}`;
+            surface?.activity(owner, {
               label: "compact",
               message: "Sessie compacteren",
             });
 
-            ctx.compact({
-              customInstructions: params.compactInstructions,
-              onComplete: (_result) => {
-                surface?.clear("compact");
-                ctx.ui.notify("Compressie voltooid", "success");
-              },
-              onError: (error) => {
-                surface?.clear("compact");
-                ctx.ui.notify(`Compressie mislukt: ${error.message}`, "error");
-              },
-            });
+            try {
+              ctx.compact({
+                customInstructions: params.compactInstructions,
+                onComplete: (_result) => {
+                  surface?.clear(owner);
+                  ctx.ui.notify("Compressie voltooid", "success");
+                },
+                onError: (error) => {
+                  surface?.clear(owner);
+                  ctx.ui.notify(
+                    `Compressie mislukt: ${error.message}`,
+                    "error"
+                  );
+                },
+              });
+            } catch (error) {
+              // Een synchrone fout bereikt de callbacks nooit; de lease gaat
+              // hier terug voordat de outer catch het foutresultaat geeft.
+              surface?.clear(owner);
+              throw error;
+            }
 
             return {
               content: [
@@ -645,7 +660,9 @@ export function registerPiTools(pi: ExtensionAPI) {
               // Vergelijk huidige met een specifieke entry als die gegeven is
               const entries = ctx.sessionManager.getEntries();
               const targetEntry = params.entryId
-                ? entries.find((e) => (e as any).id === params.entryId)
+                ? entries.find(
+                    (e) => (e as { id?: string }).id === params.entryId
+                  )
                 : entries[entries.length - 1];
               return {
                 content: [
@@ -694,10 +711,10 @@ export function registerPiTools(pi: ExtensionAPI) {
             const entries = ctx.sessionManager.getEntries();
             const customEntries = entries.filter((e) => e.type === "custom");
             const stateEntries = customEntries.filter((e) =>
-              (e as any).customType?.startsWith("state-")
+              (e as { customType?: string }).customType?.startsWith("state-")
             );
             const lines = stateEntries.map((e, i) => {
-              const entry = e as any;
+              const entry = e as { customType?: string; data: unknown };
               return `${i + 1}. **${entry.customType}** — ${JSON.stringify(entry.data)}`;
             });
             return {
@@ -787,14 +804,16 @@ export function registerPiTools(pi: ExtensionAPI) {
                   );
                 }
                 if (key === "entries.gt") {
+                  // !(a > b) ipv a <= b: een niet-numerieke grens vergelijkt
+                  // naar false en faalt dus in plaats van te slagen.
                   recordAssertion(
-                    entries.length <= value,
+                    !(entries.length > value),
                     `Entries: verwacht > ${value}, werkelijk ${entries.length}`
                   );
                 }
                 if (key === "entries.lt") {
                   recordAssertion(
-                    entries.length >= value,
+                    !(entries.length < value),
                     `Entries: verwacht < ${value}, werkelijk ${entries.length}`
                   );
                 }
@@ -882,7 +901,7 @@ export function registerPiTools(pi: ExtensionAPI) {
               for (const [key, value] of Object.entries(params.expectations)) {
                 if (typeof value !== "boolean") continue;
                 const found = customEntries.some(
-                  (e) => (e as any).customType === key
+                  (e) => (e as { customType?: string }).customType === key
                 );
                 if (value === true && !found) {
                   failures.push(`State "${key}" is niet gevonden in sessie`);

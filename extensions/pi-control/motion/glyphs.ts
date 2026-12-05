@@ -2,15 +2,38 @@
  * Sub-cel glyphs — de terminalresolutie die we hebben, gebruiken we.
  *
  * Eén rij tekens is grof; braille geeft 2 dots per cel horizontaal (2x4 per
- * cel), blokken geven achtsten. Daardoor lezen voortgang en beweging als
- * continu in plaats van als stappen.
+ * cel). Daardoor lezen voortgang en beweging als continu in plaats van als
+ * stappen.
  */
 
 import { GLYPHS, LAYOUT, MOTION } from "./tokens";
 
+// East-Asian wide/fullwidth en emoji-presentatie beslaan twee terminalcellen.
+const WIDE =
+  /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F000}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+// Combinerende tekens, ZWJ en variation selectors nemen geen eigen cel in.
+const ZERO =
+  /[\u0300-\u036F\u1AB0-\u1AFF\u1DC0-\u1DFF\u200B-\u200F\u20D0-\u20F0\uFE00-\uFE0F\uFE20-\uFE2F\u{E0100}-\u{E01EF}]/u;
+
+const graphemes = new Intl.Segmenter("nl", { granularity: "grapheme" });
+
+/** Zichtbare breedte van één grapheme-cluster in terminalcellen. */
+function graphemeWidth(segment: string): number {
+  let width = 0;
+  for (const char of segment) {
+    if (WIDE.test(char)) return 2;
+    if (!ZERO.test(char)) width = 1;
+  }
+  return width;
+}
+
 /** Zichtbare breedte in terminalcellen; al onze glyphs zijn één cel breed. */
 export function cellWidth(text: string): number {
-  return Array.from(text).length;
+  let width = 0;
+  for (const { segment } of graphemes.segment(text)) {
+    width += graphemeWidth(segment);
+  }
+  return width;
 }
 
 /** Klem naar 0..1 inclusief de bovenrand (phase 1 is hetzelfde als phase 0). */
@@ -36,11 +59,16 @@ export function fit(text: string, width: number): string {
   const current = cellWidth(text);
   if (current === width) return text;
   if (current < width) return text + " ".repeat(width - current);
-  return (
-    Array.from(text)
-      .slice(0, width - 1)
-      .join("") + GLYPHS.ellipsis
-  );
+  // Kap op grapheme-grenzen af zodat wide tekens en clusters nooit scheuren.
+  let out = "";
+  let used = 0;
+  for (const { segment } of graphemes.segment(text)) {
+    const cells = graphemeWidth(segment);
+    if (used + cells > width - 1) break;
+    out += segment;
+    used += cells;
+  }
+  return out + GLYPHS.ellipsis + " ".repeat(Math.max(0, width - used - 1));
 }
 
 /** Phase 0..1 uit verstreken tijd sinds een anker, gewrapt per periode. */
@@ -108,7 +136,9 @@ export function formatElapsed(
   elapsedMs: number,
   width: number = LAYOUT.elapsed
 ): string {
+  if (width <= 0) return "";
   const safe = Number.isFinite(elapsedMs) ? Math.floor(elapsedMs / 1000) : 0;
   const seconds = Math.max(0, Math.min(999, safe));
-  return `${seconds}s`.padStart(width, " ").slice(-width);
+  const text = `${seconds}s`;
+  return text.length > width ? fit(text, width) : text.padStart(width, " ");
 }

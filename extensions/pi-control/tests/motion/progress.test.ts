@@ -67,6 +67,34 @@ describe("progressAt", () => {
     expect(negative.durationMs).toBe(MOTION.durations.progress);
   });
 
+  it("valt terug op de rol-easing wanneer de ramp niet-monotoon is", () => {
+    const sprung = rampState(
+      { anchorMs: 0, durationMs: 400, easing: "spring" },
+      DEFAULTS
+    );
+    expect(sprung.easing).toBe(MOTION.easing.progress);
+    let previous = -1;
+    for (let now = 0; now <= 400; now += 40) {
+      const value = progressAt(now, { anchorMs: 0, durationMs: 400 }, sprung);
+      expect(value).toBeGreaterThanOrEqual(previous);
+      previous = value;
+    }
+  });
+
+  it("normaliseert niet-eindige eindpunten", () => {
+    const broken = rampState(
+      {
+        anchorMs: 0,
+        durationMs: 400,
+        from: Number.NaN,
+        to: Number.POSITIVE_INFINITY,
+      },
+      DEFAULTS
+    );
+    expect(broken.from).toBe(0);
+    expect(broken.to).toBe(1);
+  });
+
   it("behandelt een omgekeerd bereik als opklimmend", () => {
     const reversed = rampState(
       { anchorMs: 0, durationMs: 100, from: 20, to: 10 },

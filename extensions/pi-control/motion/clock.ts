@@ -4,8 +4,8 @@
  * Eén scheduler, één cadansbeleid. Een surface leent frames (`lease`) en geeft
  * ze terug (`release`); de klok plant hooguit één timer en stopt volledig zodra
  * er niets meer tekenen valt. De phase van een beweging komt uit verstreken
- * tijd, nooit uit het aantal frames: een traag frame vertraagt de animatie in
- * plaats van hem te laten springen.
+ * tijd, nooit uit het aantal frames: een traag frame springt naar de juiste
+ * phase in plaats van achter de klok aan te hikken.
  */
 
 import { MOTION } from "./tokens";
@@ -24,6 +24,8 @@ export interface MotionClockOptions {
   now?: () => number;
   schedule?: (callback: () => void, delayMs: number) => unknown;
   cancel?: (handle: unknown) => void;
+  /** Eén melding per kapotte lease; daarna zwijgt de klok over die lease. */
+  onError?: (error: unknown, leaseId: string) => void;
 }
 
 interface Lease {
@@ -31,6 +33,7 @@ interface Lease {
   render: (now: number) => void;
   intervalMs: number;
   nextAt: number;
+  failed?: boolean;
 }
 
 /** Cadans in ms, geklemd op het beleid in de tokens. */
@@ -56,6 +59,7 @@ export class MotionClock {
   #now: () => number;
   #schedule: (callback: () => void, delayMs: number) => unknown;
   #cancel: (handle: unknown) => void;
+  #onError: (error: unknown, leaseId: string) => void;
 
   constructor(options: MotionClockOptions = {}) {
     this.#now = options.now ?? (() => Date.now());
@@ -63,6 +67,7 @@ export class MotionClock {
     this.#cancel =
       options.cancel ??
       ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+    this.#onError = options.onError ?? (() => {});
   }
 
   now(): number {
@@ -85,14 +90,19 @@ export class MotionClock {
   lease(request: MotionLeaseRequest): () => void {
     const intervalMs = frameIntervalMs(request.hz);
     const now = this.#now();
-    this.#leases.set(request.id, {
+    const lease: Lease = {
       id: request.id,
       render: request.render,
       intervalMs,
       nextAt: now + intervalMs,
-    });
+    };
+    this.#leases.set(request.id, lease);
     this.#plan();
-    return () => this.release(request.id);
+    // Een verouderde release mag nooit een nieuwere lease met dezelfde id
+    // weghalen; alleen de lease die deze closure teruggaf valt weg.
+    return () => {
+      if (this.#leases.get(request.id) === lease) this.release(request.id);
+    };
   }
 
   release(id: string): void {
@@ -113,8 +123,13 @@ export class MotionClock {
       lease.nextAt = now + lease.intervalMs;
       try {
         lease.render(now);
-      } catch {
-        // Een kapotte surface mag de klok van de andere surfaces niet stoppen.
+      } catch (error) {
+        // Een kapotte surface mag de klok van de andere surfaces niet stoppen;
+        // de eerste mislukte frame per lease wordt wel gemeld.
+        if (!lease.failed) {
+          lease.failed = true;
+          this.#onError(error, lease.id);
+        }
       }
     }
     this.#plan();
@@ -151,4 +166,7 @@ export class MotionClock {
 }
 
 /** De ene klok die alle surfaces in dit proces delen. */
-export const motionClock = new MotionClock();
+export const motionClock = new MotionClock({
+  onError: (error, leaseId) =>
+    console.error(`[pi-control] motion frame faalde (${leaseId})`, error),
+});

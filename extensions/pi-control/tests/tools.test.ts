@@ -10,11 +10,25 @@ import { createMockPi, createMockContext } from "./helpers";
 // Mock externe dependencies
 vi.mock("@sinclair/typebox", () => ({
   Type: {
-    Object: (props: any) => ({ type: "object", properties: props }),
-    Optional: (schema: any) => ({ ...schema, optional: true }),
-    String: (opts?: any) => ({ type: "string", ...opts }),
-    Array: (items: any, opts?: any) => ({ type: "array", items, ...opts }),
-    Record: (keys: any, values: any, opts?: any) => ({
+    Object: (props: Record<string, unknown>) => ({
+      type: "object",
+      properties: props,
+    }),
+    Optional: (schema: Record<string, unknown>) => ({
+      ...schema,
+      optional: true,
+    }),
+    String: (opts?: Record<string, unknown>) => ({ type: "string", ...opts }),
+    Array: (items: unknown, opts?: Record<string, unknown>) => ({
+      type: "array",
+      items,
+      ...opts,
+    }),
+    Record: (
+      keys: unknown,
+      values: unknown,
+      opts?: Record<string, unknown>
+    ) => ({
       type: "record",
       keys,
       values,
@@ -32,6 +46,23 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
   SessionManager: { list: async () => [] },
 }));
 
+type MockTool = {
+  name: string;
+  label?: string;
+  parameters?: unknown;
+  execute: (
+    toolCallId: string,
+    params: Record<string, unknown>,
+    signal: AbortSignal,
+    onUpdate: unknown,
+    ctx: ReturnType<typeof createMockContext>
+  ) => Promise<{
+    content: { type: string; text: string }[];
+    details: Record<string, unknown>;
+    isError?: boolean;
+  }>;
+};
+
 const { registerPiTools } = await import("../tools");
 
 afterEach(() => {
@@ -39,13 +70,13 @@ afterEach(() => {
 });
 
 describe("pi_session", () => {
-  let pi: any;
-  let tool: any;
+  let pi: ReturnType<typeof createMockPi>;
+  let tool: MockTool;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === "pi_session");
+    tool = pi._tools.find((t: MockTool) => t.name === "pi_session");
   });
 
   it("registreert pi_session tool", () => {
@@ -273,13 +304,13 @@ describe("pi_session", () => {
 });
 
 describe("pi_model", () => {
-  let pi: any;
-  let tool: any;
+  let pi: ReturnType<typeof createMockPi>;
+  let tool: MockTool;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === "pi_model");
+    tool = pi._tools.find((t: MockTool) => t.name === "pi_model");
   });
 
   it("registreert pi_model tool", () => {
@@ -393,13 +424,13 @@ describe("pi_model", () => {
 });
 
 describe("pi_tool", () => {
-  let pi: any;
-  let tool: any;
+  let pi: ReturnType<typeof createMockPi>;
+  let tool: MockTool;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === "pi_tool");
+    tool = pi._tools.find((t: MockTool) => t.name === "pi_tool");
   });
 
   it("registreert pi_tool tool", () => {
@@ -485,13 +516,13 @@ describe("pi_tool", () => {
 });
 
 describe("pi_state", () => {
-  let pi: any;
-  let tool: any;
+  let pi: ReturnType<typeof createMockPi>;
+  let tool: MockTool;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === "pi_state");
+    tool = pi._tools.find((t: MockTool) => t.name === "pi_state");
   });
 
   it("registreert pi_state tool", () => {
@@ -651,13 +682,13 @@ describe("pi_state", () => {
 });
 
 describe("pi_verify", () => {
-  let pi: any;
-  let tool: any;
+  let pi: ReturnType<typeof createMockPi>;
+  let tool: MockTool;
 
   beforeEach(() => {
     pi = createMockPi();
     registerPiTools(pi);
-    tool = pi._tools.find((t: any) => t.name === "pi_verify");
+    tool = pi._tools.find((t: MockTool) => t.name === "pi_verify");
   });
 
   it("registreert pi_verify tool", () => {
@@ -727,6 +758,22 @@ describe("pi_verify", () => {
     expect(result.details.checks).toEqual([]);
     expect(result.details.failures).toEqual([
       "Entries: verwacht 5, werkelijk 1",
+    ]);
+  });
+
+  it("session met niet-numerieke grens faalt in plaats van te slagen", async () => {
+    const ctx = createMockContext();
+    const result = await tool.execute(
+      "tc-1",
+      { action: "session", expectations: { "entries.gt": "abc" } },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(result.details.passed).toBe(false);
+    expect(result.details.checks).toEqual([]);
+    expect(result.details.failures).toEqual([
+      "Entries: verwacht > abc, werkelijk 0",
     ]);
   });
 

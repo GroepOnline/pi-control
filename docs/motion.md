@@ -19,7 +19,7 @@ step, but a surface that never moved and never settled.
 | `tools.ts` `pi_session compact`                                 | `onUpdate("Sessie compacteren...")`           | Compaction is the one long operation of the extension and it rendered zero frames: no spinner, no elapsed time, no end state. |
 | `tools.ts` `pi_session fork` / `switch` / `navigate`            | `onUpdate("…")` strings                       | Ad-hoc wording per action, no shared layout.                                                                                  |
 | `tools.ts` `pi_verify tool`                                     | ` Tools: ${active.size}/${all.length} actief` | Rendered `undefined` — `active` is an array, so `.size` is always `undefined`.                                                |
-| `commands/pi-demo                                               | pi-verify                                     | pi-qa`                                                                                                                        | `ui.notify(hint)` | Static help text; correct as one-shot, left as is. |
+| `commands/pi-demo` / `pi-verify` / `pi-qa`                      | `ui.notify(hint)`                             | Static help text; correct as one-shot, left as is.                                                                            |
 | `index.ts` `session_start`                                      | `ui.notify(...)`                              | One-shot startup line; correct, left as is.                                                                                   |
 
 No place changed size or position abruptly _on update_ because nothing updated.
@@ -52,9 +52,10 @@ Every animation derives its phase from wall-clock time:
 phase = ((((now - anchor) % period) + period) % period) / period; // phaseOf()
 ```
 
-A frame that arrives late therefore advances the phase by the elapsed time. A
-slow frame slows the animation; it never jumps it. A frame-count implementation
-would desynchronise from the clock the moment repaint jitters, which is the
+A frame that arrives late therefore advances the phase by the elapsed time:
+the animation keeps wall-clock speed, so a late frame skips over intermediate
+positions instead of drifting behind. A frame-count implementation would
+desynchronise from the clock the moment repaint jitters, which is the
 "timers that step" symptom this layer exists to prevent.
 
 The clock passes the frame's `now` into every `render(now)` callback, so no
@@ -86,7 +87,7 @@ lands on exactly `1`.
 One row of characters is coarse. The glyphs use what the terminal already has:
 
 - **Braille meter** (`brailleBar`): each cell is 2 dots wide, so a 12-cell meter
-  has 24 distinct states instead of 12. A half-filled cell is `⡇`, a full cell
+  has 25 distinct fill states (24 increments) instead of 12. A half-filled cell is `⡇`, a full cell
   `⣿`.
 - **Travelling pulse** (`travellingPulse`): one braille bead with a 3-cell tail
   for indeterminate work. Same width as the meter, so switching from
@@ -134,7 +135,8 @@ right edge, so the eye follows one continuous path instead of a jump.
 | message | 34    | status text, padded or truncated with `…`       |
 | elapsed | 4     | `0s` … `999s`, right-aligned, blank when static |
 
-The total width is constant (`STATUS_WIDTH` = 61). Because the meter column is
+Columns are joined by single-space gaps, so the total width is constant:
+8 + 12 + 34 + 4 + 3 = 61 (`STATUS_WIDTH`). Because the meter column is
 the same width whether it shows a pulse or a fill, an indeterminate job that
 becomes determinate does not shift the message.
 
@@ -177,14 +179,14 @@ Rules:
 
 ## Tests
 
-| File                               | Pins                                                                                                        |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `tests/motion/easing.test.ts`      | Endpoints, bounds, monotonicity, spring amplitude, determinism                                              |
-| `tests/motion/glyphs.test.ts`      | Fixed widths, 2 states per cell, wrapped phases, bounded per-frame travel                                   |
-| `tests/motion/progress.test.ts`    | Monotone progress on a virtual clock, clamp at the end, determinism                                         |
-| `tests/motion/clock.test.ts`       | One timer for many leases, time-anchored phase, no frames when idle, release/stop, failing render isolation |
-| `tests/motion/status.test.ts`      | Steady width across transitions, render dedupe, owner stack, lease cleanup                                  |
-| `tests/motion/integration.test.ts` | Turn status and compact tool on the shared clock, no `setInterval`/`Math.random` in the extension           |
+| File                               | Pins                                                                                                                    |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `tests/motion/easing.test.ts`      | Endpoints, bounds, monotonicity, spring amplitude, determinism                                                          |
+| `tests/motion/glyphs.test.ts`      | Fixed widths, 2 states per cell, wrapped phases, bounded per-frame travel                                               |
+| `tests/motion/progress.test.ts`    | Monotone progress on a virtual clock, clamp at the end, determinism                                                     |
+| `tests/motion/clock.test.ts`       | One timer for many leases, time-anchored phase, no frames when idle, release/stop, failing render isolation             |
+| `tests/motion/status.test.ts`      | Steady width across transitions, render dedupe, owner stack, lease cleanup                                              |
+| `tests/motion/integration.test.ts` | Turn status and compact tool on the shared clock, no `setInterval`/`setTimeout`/`Math.random` outside `motion/clock.ts` |
 
 ## Packaging
 
