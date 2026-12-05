@@ -33,7 +33,7 @@ interface Lease {
   render: (now: number) => void;
   intervalMs: number;
   nextAt: number;
-  failed?: boolean;
+  hasFailed?: boolean;
 }
 
 /** Cadans in ms, geklemd op het beleid in de tokens. */
@@ -59,7 +59,7 @@ export class MotionClock {
   #now: () => number;
   #schedule: (callback: () => void, delayMs: number) => unknown;
   #cancel: (handle: unknown) => void;
-  #onError: (error: unknown, leaseId: string) => void;
+  #onError?: (error: unknown, leaseId: string) => void;
 
   constructor(options: MotionClockOptions = {}) {
     this.#now = options.now ?? (() => Date.now());
@@ -67,7 +67,7 @@ export class MotionClock {
     this.#cancel =
       options.cancel ??
       ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
-    this.#onError = options.onError ?? (() => {});
+    this.#onError = options.onError;
   }
 
   now(): number {
@@ -126,9 +126,9 @@ export class MotionClock {
       } catch (error) {
         // Een kapotte surface mag de klok van de andere surfaces niet stoppen;
         // de eerste mislukte frame per lease wordt wel gemeld.
-        if (!lease.failed) {
-          lease.failed = true;
-          this.#onError(error, lease.id);
+        if (!lease.hasFailed) {
+          lease.hasFailed = true;
+          this.#onError?.(error, lease.id);
         }
       }
     }

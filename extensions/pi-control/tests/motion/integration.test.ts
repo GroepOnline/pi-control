@@ -171,11 +171,13 @@ describe("compact-tool op de gedeelde klok", () => {
   let tool: {
     name: string;
     execute: (
-      toolCallId: string,
-      params: Record<string, unknown>,
-      signal: AbortSignal,
-      onUpdate: unknown,
-      ctx: ReturnType<typeof createMockContext>
+      ...args: [
+        toolCallId: string,
+        params: Record<string, unknown>,
+        signal: AbortSignal,
+        onUpdate: unknown,
+        ctx: ReturnType<typeof createMockContext>,
+      ]
     ) => Promise<{
       content: { type: string; text: string }[];
       details: Record<string, unknown>;
