@@ -803,17 +803,21 @@ export function registerPiTools(pi: ExtensionAPI) {
                     `Entries: verwacht ${value}, werkelijk ${entries.length}`
                   );
                 }
+                // Alleen een eindige numerieke grens mag slagen; null,
+                // booleans en strings falen in plaats van te coerceren.
                 if (key === "entries.gt") {
-                  // !(a > b) ipv a <= b: een niet-numerieke grens vergelijkt
-                  // naar false en faalt dus in plaats van te slagen.
                   recordAssertion(
-                    !(entries.length > value),
+                    typeof value !== "number" ||
+                      !Number.isFinite(value) ||
+                      !(entries.length > value),
                     `Entries: verwacht > ${value}, werkelijk ${entries.length}`
                   );
                 }
                 if (key === "entries.lt") {
                   recordAssertion(
-                    !(entries.length < value),
+                    typeof value !== "number" ||
+                      !Number.isFinite(value) ||
+                      !(entries.length < value),
                     `Entries: verwacht < ${value}, werkelijk ${entries.length}`
                   );
                 }

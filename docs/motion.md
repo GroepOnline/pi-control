@@ -186,7 +186,7 @@ Rules:
 | `tests/motion/progress.test.ts`    | Monotone progress on a virtual clock, clamp at the end, determinism                                                     |
 | `tests/motion/clock.test.ts`       | One timer for many leases, time-anchored phase, no frames when idle, release/stop, failing render isolation             |
 | `tests/motion/status.test.ts`      | Steady width across transitions, render dedupe, owner stack, lease cleanup                                              |
-| `tests/motion/integration.test.ts` | Turn status and compact tool on the shared clock, no `setInterval`/`setTimeout`/`Math.random` outside `motion/clock.ts` |
+| `tests/motion/integration.test.ts` | Turn status and compact tool on the shared clock, timers only in `motion/clock.ts`; no `Math.random` anywhere |
 
 ## Packaging
 

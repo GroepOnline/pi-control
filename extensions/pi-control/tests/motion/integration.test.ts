@@ -153,6 +153,7 @@ describe("turn-status op de gedeelde surface", () => {
     const pi = createMockPi();
     registerGuardrails(pi);
     const ctx = createMockContext();
+    await pi._emit("turn_start", { turnIndex: 1 }, ctx);
     statusSurfaceFor(ctx.ui)?.activity("compact", {
       label: "compact",
       message: "Sessie compacteren",

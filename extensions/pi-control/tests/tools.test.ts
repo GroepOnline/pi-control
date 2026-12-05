@@ -764,19 +764,21 @@ describe("pi_verify", () => {
   });
 
   it("session met niet-numerieke grens faalt in plaats van te slagen", async () => {
-    const ctx = createMockContext();
-    const result = await tool.execute(
-      "tc-1",
-      { action: "session", expectations: { "entries.gt": "abc" } },
-      new AbortController().signal,
-      undefined,
-      ctx
-    );
-    expect(result.details.passed).toBe(false);
-    expect(result.details.checks).toEqual([]);
-    expect(result.details.failures).toEqual([
-      "Entries: verwacht > abc, werkelijk 0",
-    ]);
+    for (const bound of ["abc", null, true, []]) {
+      const ctx = createMockContext();
+      const result = await tool.execute(
+        "tc-1",
+        { action: "session", expectations: { "entries.gt": bound } },
+        new AbortController().signal,
+        undefined,
+        ctx
+      );
+      expect(result.details.passed).toBe(false);
+      expect(result.details.checks).toEqual([]);
+      expect(result.details.failures).toEqual([
+        `Entries: verwacht > ${bound}, werkelijk 0`,
+      ]);
+    }
   });
 
   it("session met entries.gt expectation", async () => {

@@ -70,6 +70,13 @@ describe("cellWidth en fit", () => {
   it("levert een lege string bij breedte 0", () => {
     expect(fit("abc", 0)).toBe("");
   });
+
+  it("levert een lege string bij een niet-eindige breedte", () => {
+    for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(fit("abc", bad)).toBe("");
+      expect(formatElapsed(5000, bad)).toBe("");
+    }
+  });
 });
 
 describe("phaseOf", () => {

@@ -183,6 +183,7 @@ describe("MotionClock", () => {
     const interval = frameIntervalMs();
     clock.tick(interval);
     clock.tick(interval * 2);
+    clock.stop();
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0]![0]).toBeInstanceOf(Error);
     expect(onError.mock.calls[0]![1]).toBe("kapot");

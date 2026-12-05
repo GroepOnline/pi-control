@@ -55,7 +55,7 @@ function fraction(value: number): number {
  * wanneer de inhoud verandert.
  */
 export function fit(text: string, width: number): string {
-  if (width <= 0) return "";
+  if (!Number.isFinite(width) || width <= 0) return "";
   const current = cellWidth(text);
   if (current === width) return text;
   if (current < width) return text + " ".repeat(width - current);
@@ -136,7 +136,7 @@ export function formatElapsed(
   elapsedMs: number,
   width: number = LAYOUT.elapsed
 ): string {
-  if (width <= 0) return "";
+  if (!Number.isFinite(width) || width <= 0) return "";
   const safe = Number.isFinite(elapsedMs) ? Math.floor(elapsedMs / 1000) : 0;
   const seconds = Math.max(0, Math.min(999, safe));
   const text = `${seconds}s`;
