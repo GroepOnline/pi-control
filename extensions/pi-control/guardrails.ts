@@ -94,27 +94,13 @@ function readRedirectOperand(cmd: string, start: number): RedirectOperand {
       continue;
     }
 
-    if (quote === '"') {
-      if (char === '"') {
-        quote = null;
-        i += 1;
-        continue;
-      }
-      if (char === "$" || char === "`") literal = false;
-      if (char === "\\" && i + 1 < cmd.length) {
-        value += cmd[i + 1]!;
-        sawContent = true;
-        i += 2;
-        continue;
-      }
-      value += char;
-      sawContent = true;
+    if (char === '"') {
+      quote = quote === '"' ? null : '"';
       i += 1;
       continue;
     }
-
-    if (char === "'" || char === '"') {
-      quote = char;
+    if (quote === null && char === "'") {
+      quote = "'";
       i += 1;
       continue;
     }
@@ -125,7 +111,7 @@ function readRedirectOperand(cmd: string, start: number): RedirectOperand {
       i += 2;
       continue;
     }
-    if (isShellWordTerminator(char)) break;
+    if (quote === null && isShellWordTerminator(char)) break;
 
     value += char;
     sawContent = true;

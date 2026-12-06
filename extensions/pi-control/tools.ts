@@ -9,7 +9,7 @@
  *   pi_verify   — Pi verificatie (sessie, model, tool, state check)
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -786,142 +786,18 @@ export function registerPiTools(pi: ExtensionAPI) {
         };
 
         switch (params.action) {
-          case "session": {
-            const entries = ctx.sessionManager.getEntries();
-            const branch = ctx.sessionManager.getBranch();
-            observations.push(
-              `Entries: ${entries.length}`,
-              `Branch lengte: ${branch.length}`,
-              `Sessie bestand: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`
-            );
-
-            if (params.expectations) {
-              for (const [key, value] of Object.entries(params.expectations)) {
-                if (key === "entries") {
-                  recordAssertion(
-                    entries.length !== value,
-                    `Entries: verwacht ${value}, werkelijk ${entries.length}`
-                  );
-                }
-                // Alleen een eindige numerieke grens mag slagen; null,
-                // booleans en strings falen in plaats van te coerceren.
-                if (key === "entries.gt") {
-                  recordAssertion(
-                    typeof value !== "number" ||
-                      !Number.isFinite(value) ||
-                      !(entries.length > value),
-                    `Entries: verwacht > ${value}, werkelijk ${entries.length}`
-                  );
-                }
-                if (key === "entries.lt") {
-                  recordAssertion(
-                    typeof value !== "number" ||
-                      !Number.isFinite(value) ||
-                      !(entries.length < value),
-                    `Entries: verwacht < ${value}, werkelijk ${entries.length}`
-                  );
-                }
-              }
-            }
+          case "session":
+            verifySession(ctx, params.expectations, observations, recordAssertion);
             break;
-          }
-
-          case "model": {
-            const currentModel = ctx.model;
-            const thinkingLevel = pi.getThinkingLevel();
-            observations.push(
-              `Huidig model: ${currentModel?.provider}/${currentModel?.id}`,
-              `Thinking level: ${thinkingLevel}`
-            );
-
-            if (params.expectations) {
-              for (const [key, value] of Object.entries(params.expectations)) {
-                if (key === "modelId") {
-                  recordAssertion(
-                    currentModel?.id !== value,
-                    `Model ID: verwacht "${value}", werkelijk "${currentModel?.id}"`
-                  );
-                }
-                if (key === "provider") {
-                  recordAssertion(
-                    currentModel?.provider !== value,
-                    `Provider: verwacht "${value}", werkelijk "${currentModel?.provider}"`
-                  );
-                }
-                if (key === "thinkingLevel") {
-                  recordAssertion(
-                    thinkingLevel !== value,
-                    `Thinking level: verwacht "${value}", werkelijk "${thinkingLevel}"`
-                  );
-                }
-              }
-            }
+          case "model":
+            verifyModel(ctx, pi, params.expectations, observations, recordAssertion);
             break;
-          }
-
-          case "tool": {
-            const all = pi.getAllTools();
-            const active = pi.getActiveTools();
-            const activeNames = new Set(active.map((t) => t.name));
-            observations.push(`Tools: ${active.length}/${all.length} actief`);
-
-            if (params.expectations) {
-              for (const [key, value] of Object.entries(params.expectations)) {
-                if (key === "activeTools") {
-                  const expected = Array.isArray(value) ? value : [value];
-                  for (const name of expected) {
-                    if (!activeNames.has(name)) {
-                      failures.push(`Tool "${name}" is niet actief`);
-                    } else {
-                      checks.push(`✅ Tool "${name}" is actief`);
-                    }
-                  }
-                }
-                if (key === "inactiveTools") {
-                  const expected = Array.isArray(value) ? value : [value];
-                  for (const name of expected) {
-                    if (activeNames.has(name)) {
-                      failures.push(
-                        `Tool "${name}" is actief, maar zou inactief moeten zijn`
-                      );
-                    } else {
-                      checks.push(
-                        `✅ Tool "${name}" is inactief (zoals verwacht)`
-                      );
-                    }
-                  }
-                }
-              }
-            }
+          case "tool":
+            verifyTool(pi, params.expectations, observations, checks, failures);
             break;
-          }
-
-          case "state": {
-            const entries = ctx.sessionManager.getEntries();
-            const customEntries = entries.filter((e) => e.type === "custom");
-            observations.push(`Custom entries: ${customEntries.length}`);
-
-            if (params.expectations) {
-              for (const [key, value] of Object.entries(params.expectations)) {
-                if (typeof value !== "boolean") continue;
-                const found = customEntries.some(
-                  (e) => (e as { customType?: string }).customType === key
-                );
-                if (value === true && !found) {
-                  failures.push(`State "${key}" is niet gevonden in sessie`);
-                } else if (value === false && found) {
-                  failures.push(
-                    `State "${key}" is gevonden, maar zou niet moeten bestaan`
-                  );
-                } else {
-                  checks.push(
-                    `✅ State "${key}": ${found ? "gevonden" : "niet aanwezig (zoals verwacht)"}`
-                  );
-                }
-              }
-            }
+          case "state":
+            verifyState(ctx, params.expectations, observations, checks, failures);
             break;
-          }
         }
 
         const total = checks.length + failures.length;
@@ -966,4 +842,137 @@ export function registerPiTools(pi: ExtensionAPI) {
       }
     },
   });
+}
+
+function verifySession(ctx: ExtensionContext, expectations: Record<string, unknown> | undefined, observations: string[], recordAssertion: (failed: boolean, message: string) => void): void {
+  const entries = ctx.sessionManager.getEntries();
+  const branch = ctx.sessionManager.getBranch();
+  observations.push(
+    `Entries: ${entries.length}`,
+    `Branch lengte: ${branch.length}`,
+    `Sessie bestand: ${ctx.sessionManager.getSessionFile() ?? "ephemeral"}`
+  );
+
+  if (expectations) {
+    for (const [key, value] of Object.entries(expectations)) {
+      if (key === "entries") {
+        recordAssertion(
+          entries.length !== value,
+          `Entries: verwacht ${value}, werkelijk ${entries.length}`
+        );
+      }
+      // Alleen een eindige numerieke grens mag slagen; null,
+      // booleans en strings falen in plaats van te coerceren.
+      if (key === "entries.gt") {
+        recordAssertion(
+          typeof value !== "number" ||
+            !Number.isFinite(value) ||
+            !(entries.length > value),
+          `Entries: verwacht > ${value}, werkelijk ${entries.length}`
+        );
+      }
+      if (key === "entries.lt") {
+        recordAssertion(
+          typeof value !== "number" ||
+            !Number.isFinite(value) ||
+            !(entries.length < value),
+          `Entries: verwacht < ${value}, werkelijk ${entries.length}`
+        );
+      }
+    }
+  }
+}
+
+function verifyModel(ctx: ExtensionContext, pi: ExtensionAPI, expectations: Record<string, unknown> | undefined, observations: string[], recordAssertion: (failed: boolean, message: string) => void): void {
+  const currentModel = ctx.model;
+  const thinkingLevel = pi.getThinkingLevel();
+  observations.push(
+    `Huidig model: ${currentModel?.provider}/${currentModel?.id}`,
+    `Thinking level: ${thinkingLevel}`
+  );
+
+  if (expectations) {
+    for (const [key, value] of Object.entries(expectations)) {
+      if (key === "modelId") {
+        recordAssertion(
+          currentModel?.id !== value,
+          `Model ID: verwacht "${value}", werkelijk "${currentModel?.id}"`
+        );
+      }
+      if (key === "provider") {
+        recordAssertion(
+          currentModel?.provider !== value,
+          `Provider: verwacht "${value}", werkelijk "${currentModel?.provider}"`
+        );
+      }
+      if (key === "thinkingLevel") {
+        recordAssertion(
+          thinkingLevel !== value,
+          `Thinking level: verwacht "${value}", werkelijk "${thinkingLevel}"`
+        );
+      }
+    }
+  }
+}
+
+function verifyTool(pi: ExtensionAPI, expectations: Record<string, unknown> | undefined, observations: string[], checks: string[], failures: string[]): void {
+  const all = pi.getAllTools();
+  const active = pi.getActiveTools();
+  const activeNames = new Set(active.map((t) => t.name));
+  observations.push(`Tools: ${active.length}/${all.length} actief`);
+
+  if (expectations) {
+    for (const [key, value] of Object.entries(expectations)) {
+      if (key === "activeTools") {
+        const expected = Array.isArray(value) ? value : [value];
+        for (const name of expected) {
+          if (!activeNames.has(name as string)) {
+            failures.push(`Tool "${name}" is niet actief`);
+          } else {
+            checks.push(`✅ Tool "${name}" is actief`);
+          }
+        }
+      }
+      if (key === "inactiveTools") {
+        const expected = Array.isArray(value) ? value : [value];
+        for (const name of expected) {
+          if (activeNames.has(name as string)) {
+            failures.push(
+              `Tool "${name}" is actief, maar zou inactief moeten zijn`
+            );
+          } else {
+            checks.push(
+              `✅ Tool "${name}" is inactief (zoals verwacht)`
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+function verifyState(ctx: ExtensionContext, expectations: Record<string, unknown> | undefined, observations: string[], checks: string[], failures: string[]): void {
+  const entries = ctx.sessionManager.getEntries();
+  const customEntries = entries.filter((e) => e.type === "custom");
+  observations.push(`Custom entries: ${customEntries.length}`);
+
+  if (expectations) {
+    for (const [key, value] of Object.entries(expectations)) {
+      if (typeof value !== "boolean") continue;
+      const found = customEntries.some(
+        (e) => (e as { customType?: string }).customType === key
+      );
+      if (value === true && !found) {
+        failures.push(`State "${key}" is niet gevonden in sessie`);
+      } else if (value === false && found) {
+        failures.push(
+          `State "${key}" is gevonden, maar zou niet moeten bestaan`
+        );
+      } else {
+        checks.push(
+          `✅ State "${key}": ${found ? "gevonden" : "niet aanwezig (zoals verwacht)"}`
+        );
+      }
+    }
+  }
 }
