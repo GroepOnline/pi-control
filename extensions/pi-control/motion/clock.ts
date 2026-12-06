@@ -128,7 +128,11 @@ export class MotionClock {
         // de eerste mislukte frame per lease wordt wel gemeld.
         if (!lease.hasFailed) {
           lease.hasFailed = true;
-          this.#onError?.(error, lease.id);
+          try {
+            this.#onError?.(error, lease.id);
+          } catch {
+            // A reporting failure must also stay isolated to this lease.
+          }
         }
       }
     }

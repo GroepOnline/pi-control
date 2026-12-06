@@ -37,6 +37,10 @@ describe("cellWidth en fit", () => {
     expect(cellWidth("\u65e5\u672c\u8a9e")).toBe(6);
     expect(cellWidth("\uD83D\uDD25")).toBe(2);
     expect(cellWidth("e\u0301")).toBe(1);
+    expect(cellWidth("❤️")).toBe(2);
+    expect(cellWidth("1️⃣")).toBe(2);
+    expect(cellWidth("❤")).toBe(1);
+    expect(fit("❤️", 4)).toBe("❤️  ");
     expect(cellWidth("\uD83C\uDDF3\uD83C\uDDF1")).toBe(2);
   });
 

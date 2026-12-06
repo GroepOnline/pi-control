@@ -14,11 +14,12 @@ interface Pending {
   at: number;
 }
 
-function virtualClock() {
+function virtualClock(onError?: (error: unknown, leaseId: string) => void) {
   let now = 0;
   const pending: Pending[] = [];
   const clock = new MotionClock({
     now: () => now,
+    onError,
     schedule: (callback, delayMs) => {
       const handle: Pending = { callback, at: now + delayMs };
       pending.push(handle);
@@ -168,6 +169,20 @@ describe("MotionClock", () => {
     expect(clock.size).toBe(1);
     clock.tick(frameIntervalMs());
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("blijft frames plannen wanneer de foutmelder zelf faalt", () => {
+    const { clock, pending, advance } = virtualClock(() => {
+      throw new Error("reporting failed");
+    });
+    const render = vi.fn();
+    clock.lease({ id: "kapot", render: () => { throw new Error("render failed"); } });
+    clock.lease({ id: "gezond", render });
+
+    clock.tick(advance(frameIntervalMs()));
+
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(pending).toHaveLength(1);
   });
 
   it("meldt een render-fout een keer per lease via onError", () => {

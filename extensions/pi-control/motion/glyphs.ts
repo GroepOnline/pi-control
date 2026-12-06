@@ -19,6 +19,7 @@ const graphemes = new Intl.Segmenter("nl", { granularity: "grapheme" });
 
 /** Zichtbare breedte van één grapheme-cluster in terminalcellen. */
 function graphemeWidth(segment: string): number {
+  if (/\p{Emoji}\uFE0F|[#*0-9]\uFE0F?\u20E3/u.test(segment)) return 2;
   let width = 0;
   for (const char of segment) {
     if (WIDE.test(char)) return 2;
