@@ -9,7 +9,10 @@
  *   pi_verify   — Pi verificatie (sessie, model, tool, state check)
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -787,16 +790,30 @@ export function registerPiTools(pi: ExtensionAPI) {
 
         switch (params.action) {
           case "session":
-            verifySession(ctx, params.expectations, observations, recordAssertion);
+            verifySession(ctx, params.expectations, {
+              observations,
+              recordAssertion,
+            });
             break;
           case "model":
-            verifyModel(ctx, pi, params.expectations, observations, recordAssertion);
+            verifyModel(ctx, pi, params.expectations, {
+              observations,
+              recordAssertion,
+            });
             break;
           case "tool":
-            verifyTool(pi, params.expectations, observations, checks, failures);
+            verifyTool(pi, params.expectations, {
+              observations,
+              checks,
+              failures,
+            });
             break;
           case "state":
-            verifyState(ctx, params.expectations, observations, checks, failures);
+            verifyState(ctx, params.expectations, {
+              observations,
+              checks,
+              failures,
+            });
             break;
         }
 
@@ -844,7 +861,23 @@ export function registerPiTools(pi: ExtensionAPI) {
   });
 }
 
-function verifySession(ctx: ExtensionContext, expectations: Record<string, unknown> | undefined, observations: string[], recordAssertion: (failed: boolean, message: string) => void): void {
+type AssertionOutput = {
+  observations: string[];
+  recordAssertion: (failed: boolean, message: string) => void;
+};
+
+type CheckOutput = {
+  observations: string[];
+  checks: string[];
+  failures: string[];
+};
+
+function verifySession(
+  ctx: ExtensionContext,
+  expectations: Record<string, unknown> | undefined,
+  output: AssertionOutput
+): void {
+  const { observations, recordAssertion } = output;
   const entries = ctx.sessionManager.getEntries();
   const branch = ctx.sessionManager.getBranch();
   observations.push(
@@ -883,7 +916,13 @@ function verifySession(ctx: ExtensionContext, expectations: Record<string, unkno
   }
 }
 
-function verifyModel(ctx: ExtensionContext, pi: ExtensionAPI, expectations: Record<string, unknown> | undefined, observations: string[], recordAssertion: (failed: boolean, message: string) => void): void {
+function verifyModel(
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  expectations: Record<string, unknown> | undefined,
+  output: AssertionOutput
+): void {
+  const { observations, recordAssertion } = output;
   const currentModel = ctx.model;
   const thinkingLevel = pi.getThinkingLevel();
   observations.push(
@@ -915,7 +954,12 @@ function verifyModel(ctx: ExtensionContext, pi: ExtensionAPI, expectations: Reco
   }
 }
 
-function verifyTool(pi: ExtensionAPI, expectations: Record<string, unknown> | undefined, observations: string[], checks: string[], failures: string[]): void {
+function verifyTool(
+  pi: ExtensionAPI,
+  expectations: Record<string, unknown> | undefined,
+  output: CheckOutput
+): void {
+  const { observations, checks, failures } = output;
   const all = pi.getAllTools();
   const active = pi.getActiveTools();
   const activeNames = new Set(active.map((t) => t.name));
@@ -941,9 +985,7 @@ function verifyTool(pi: ExtensionAPI, expectations: Record<string, unknown> | un
               `Tool "${name}" is actief, maar zou inactief moeten zijn`
             );
           } else {
-            checks.push(
-              `✅ Tool "${name}" is inactief (zoals verwacht)`
-            );
+            checks.push(`✅ Tool "${name}" is inactief (zoals verwacht)`);
           }
         }
       }
@@ -951,7 +993,12 @@ function verifyTool(pi: ExtensionAPI, expectations: Record<string, unknown> | un
   }
 }
 
-function verifyState(ctx: ExtensionContext, expectations: Record<string, unknown> | undefined, observations: string[], checks: string[], failures: string[]): void {
+function verifyState(
+  ctx: ExtensionContext,
+  expectations: Record<string, unknown> | undefined,
+  output: CheckOutput
+): void {
+  const { observations, checks, failures } = output;
   const entries = ctx.sessionManager.getEntries();
   const customEntries = entries.filter((e) => e.type === "custom");
   observations.push(`Custom entries: ${customEntries.length}`);

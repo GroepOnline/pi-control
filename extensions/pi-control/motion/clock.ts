@@ -171,6 +171,11 @@ export class MotionClock {
 
 /** De ene klok die alle surfaces in dit proces delen. */
 export const motionClock = new MotionClock({
-  onError: (error, leaseId) =>
-    console.error(`[pi-control] motion frame faalde (${leaseId})`, error),
+  onError: (error, leaseId) => {
+    const detail =
+      error instanceof Error ? (error.stack ?? error.message) : String(error);
+    process.stderr.write(
+      `[pi-control] motion frame faalde (${leaseId}): ${detail}\n`
+    );
+  },
 });
