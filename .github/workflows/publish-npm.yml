@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - package.json
+      - package-lock.json
       - README.md
       - extensions/**
       - skills/**
@@ -15,6 +16,7 @@ on:
     branches: [main]
     paths:
       - package.json
+      - package-lock.json
       - README.md
       - ARCHITECTURE.md
       - CHANGELOG.md
@@ -42,8 +44,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
-          node-version: '22.x'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "22.x"
+          registry-url: "https://registry.npmjs.org"
       - name: Pi package release gate
         run: npm run verify:package
 
@@ -60,8 +62,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
-          node-version: '22.x'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "22.x"
+          registry-url: "https://registry.npmjs.org"
       - name: Verify package contents
         run: npm run pack:check
       - name: Test extension
