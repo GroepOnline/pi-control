@@ -24,7 +24,7 @@ import { progressAt, rampState, type Ramp, type RampState } from "./progress";
 import { LAYOUT, MOTION } from "./tokens";
 
 export interface StatusHost {
-  setStatus(key: string, text: string): void;
+  setStatus(key: string, text: string | undefined): void;
 }
 
 export interface StatusView {
@@ -72,7 +72,7 @@ export class StatusSurface {
   // Twee surfaces op dezelfde klok en key mogen elkaars lease nooit vervangen.
   #leasePrefix: string;
   #entries = new Map<string, SurfaceEntry>();
-  #lastText: string | null = null;
+  #lastText: string | undefined;
 
   constructor(
     host: StatusHost,
@@ -226,7 +226,7 @@ export class StatusSurface {
 
   #render(): void {
     const view = this.top;
-    const text = view ? renderStatus(view) : "";
+    const text = view ? renderStatus(view) : undefined;
     if (text === this.#lastText) return;
     this.#lastText = text;
     this.#host.setStatus(this.#key, text);

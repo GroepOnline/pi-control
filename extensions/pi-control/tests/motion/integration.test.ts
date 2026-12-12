@@ -145,7 +145,7 @@ describe("turn-status op de gedeelde surface", () => {
     await pi._emit("turn_start", { turnIndex: 1 }, ctx);
     await pi._emit("turn_end", { turnIndex: 1, toolResults: [] }, ctx);
 
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
   });
 
   it("stopt de klok bij session_shutdown", async () => {
@@ -162,7 +162,7 @@ describe("turn-status op de gedeelde surface", () => {
 
     await pi._emit("session_shutdown", {}, ctx);
 
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
     expect(vi.getTimerCount()).toBe(0);
   });
 });
@@ -217,7 +217,7 @@ describe("compact-tool op de gedeelde klok", () => {
 
     const options = ctx.compact.mock.calls[0]![0];
     options.onComplete({});
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
     expect(vi.getTimerCount()).toBe(0);
     expect(ctx.ui.notify).toHaveBeenCalledWith(
       "Compressie voltooid",
@@ -240,7 +240,7 @@ describe("compact-tool op de gedeelde klok", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -265,11 +265,11 @@ describe("compact-tool op de gedeelde klok", () => {
     const second = ctx.compact.mock.calls[1]![0];
     first.onComplete({});
     expect(vi.getTimerCount()).toBe(1);
-    expect(ctx.ui.setStatus.mock.calls.at(-1)![1]).not.toBe("");
+    expect(ctx.ui.setStatus.mock.calls.at(-1)![1]).toEqual(expect.any(String));
 
     second.onComplete({});
     expect(vi.getTimerCount()).toBe(0);
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
   });
 
   it("laat de meter vallen wanneer compacten faalt", async () => {
@@ -285,7 +285,7 @@ describe("compact-tool op de gedeelde klok", () => {
     const options = ctx.compact.mock.calls[0]![0];
     options.onError(new Error("boom"));
 
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
     expect(vi.getTimerCount()).toBe(0);
     expect(ctx.ui.notify).toHaveBeenCalledWith(
       expect.stringContaining("Compressie mislukt"),
@@ -326,7 +326,7 @@ describe("verify-uitslag op de statusregel", () => {
     expect(cellWidth(first)).toBe(STATUS_WIDTH);
 
     vi.advanceTimersByTime(1000);
-    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

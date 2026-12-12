@@ -141,7 +141,7 @@ describe("StatusSurface", () => {
     surface.clear("compact");
     expect(clock.idle).toBe(true);
     expect(pending).toHaveLength(0);
-    expect(setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
   });
 
   it("stopt met tekenen wanneer de surface in rust is", () => {
@@ -231,7 +231,7 @@ describe("StatusSurface", () => {
     tick();
     expect(clock.idle).toBe(true);
     expect(pending).toHaveLength(0);
-    expect(setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
   });
 
   it("geeft elke surface een eigen lease bij dezelfde owner en key", () => {
@@ -294,6 +294,6 @@ describe("statusSurfaceFor", () => {
 
     resetMotion();
     expect(surface?.owners).toEqual([]);
-    expect(setStatus).toHaveBeenLastCalledWith("pi-control", "");
+    expect(setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
   });
 });
