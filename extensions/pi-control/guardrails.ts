@@ -10,6 +10,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
+import { resetMotion, statusSurfaceFor } from "./motion";
 
 const SAFE_DEV_LEAVES = new Set([
   "null",
@@ -31,17 +32,34 @@ interface RedirectOperand {
 export type PolicyDecision =
   | { kind: "allow" }
   | { kind: "deny"; reason: string }
-  | { kind: "require_approval"; title: string; reason: string; deniedReason: string };
+  | {
+      kind: "require_approval";
+      title: string;
+      reason: string;
+      deniedReason: string;
+    };
 
 const ALLOW: PolicyDecision = { kind: "allow" };
 
-const DANGEROUS_BASH_PATTERNS: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
-  { pattern: /rm\s+-rf\s+\//, reason: "rm -rf / is destructief voor het hele systeem" },
-  { pattern: /rm\s+-rf\s+~/, reason: "rm -rf ~ is destructief voor je home directory" },
+const DANGEROUS_BASH_PATTERNS: readonly {
+  pattern: RegExp;
+  reason: string;
+}[] = [
+  {
+    pattern: /rm\s+-rf\s+\//,
+    reason: "rm -rf / is destructief voor het hele systeem",
+  },
+  {
+    pattern: /rm\s+-rf\s+~/,
+    reason: "rm -rf ~ is destructief voor je home directory",
+  },
   { pattern: /mkfs/, reason: "mkfs formatteert een schijf" },
   { pattern: /dd\s+if=/, reason: "dd if= kan schijven overschrijven" },
   { pattern: /:\(\)\s*\{/, reason: "Fork bomb patroon" },
-  { pattern: /wget\s+.*\||curl\s+.*\|/, reason: "Pipe van remote naar shell is onveilig" },
+  {
+    pattern: /wget\s+.*\||curl\s+.*\|/,
+    reason: "Pipe van remote naar shell is onveilig",
+  },
 ];
 
 function isShellWordTerminator(char: string): boolean {
@@ -76,27 +94,13 @@ function readRedirectOperand(cmd: string, start: number): RedirectOperand {
       continue;
     }
 
-    if (quote === '"') {
-      if (char === '"') {
-        quote = null;
-        i += 1;
-        continue;
-      }
-      if (char === "$" || char === "`") literal = false;
-      if (char === "\\" && i + 1 < cmd.length) {
-        value += cmd[i + 1]!;
-        sawContent = true;
-        i += 2;
-        continue;
-      }
-      value += char;
-      sawContent = true;
+    if (char === '"') {
+      quote = quote === '"' ? null : '"';
       i += 1;
       continue;
     }
-
-    if (char === "'" || char === '"') {
-      quote = char;
+    if (quote === null && char === "'") {
+      quote = "'";
       i += 1;
       continue;
     }
@@ -107,7 +111,7 @@ function readRedirectOperand(cmd: string, start: number): RedirectOperand {
       i += 2;
       continue;
     }
-    if (isShellWordTerminator(char)) break;
+    if (quote === null && isShellWordTerminator(char)) break;
 
     value += char;
     sawContent = true;
@@ -183,7 +187,9 @@ export function evaluateBashPolicy(command: string): PolicyDecision {
   return ALLOW;
 }
 
-export function evaluateSessionToolPolicy(action: string | undefined): PolicyDecision {
+export function evaluateSessionToolPolicy(
+  action: string | undefined
+): PolicyDecision {
   if (action !== "switch" && action !== "fork") return ALLOW;
   return {
     kind: "require_approval",
@@ -196,7 +202,7 @@ export function evaluateSessionToolPolicy(action: string | undefined): PolicyDec
 export function evaluateModelToolPolicy(
   action: string | undefined,
   provider: string | undefined,
-  modelId: string | undefined,
+  modelId: string | undefined
 ): PolicyDecision {
   if (action !== "set") return ALLOW;
   return {
@@ -210,12 +216,15 @@ export function evaluateModelToolPolicy(
 async function enforcePolicyDecision(
   decision: PolicyDecision,
   confirm: ((title: string, message: string) => Promise<boolean>) | undefined,
-  detail?: string,
+  detail?: string
 ): Promise<{ block: true; reason: string } | undefined> {
   if (decision.kind === "allow") return undefined;
   if (decision.kind === "deny") return { block: true, reason: decision.reason };
   if (!confirm) {
-    return { block: true, reason: `${decision.deniedReason} (approval unavailable)` };
+    return {
+      block: true,
+      reason: `${decision.deniedReason} (approval unavailable)`,
+    };
   }
 
   const message = detail
@@ -223,9 +232,14 @@ async function enforcePolicyDecision(
     : decision.reason;
   try {
     const approved = await confirm(decision.title, message);
-    return approved ? undefined : { block: true, reason: decision.deniedReason };
+    return approved
+      ? undefined
+      : { block: true, reason: decision.deniedReason };
   } catch {
-    return { block: true, reason: `${decision.deniedReason} (approval unavailable)` };
+    return {
+      block: true,
+      reason: `${decision.deniedReason} (approval unavailable)`,
+    };
   }
 }
 
@@ -234,23 +248,24 @@ export function registerGuardrails(pi: ExtensionAPI) {
   // Checkt welke tool wordt aangeroepen en of die veilig is.
   // Dit is de eerste guard laag: target-specifieke veiligheidschecks.
   pi.on("tool_call", async (event, ctx) => {
-    const confirm = typeof ctx.ui?.confirm === "function"
-      ? ctx.ui.confirm.bind(ctx.ui)
-      : undefined;
+    const confirm =
+      typeof ctx.ui?.confirm === "function"
+        ? ctx.ui.confirm.bind(ctx.ui)
+        : undefined;
 
     if (isToolCallEventType("bash", event)) {
       const command = event.input.command ?? "";
       return enforcePolicyDecision(
         evaluateBashPolicy(command),
         confirm,
-        `Commando: ${command.slice(0, 200)}`,
+        `Commando: ${command.slice(0, 200)}`
       );
     }
 
     if (isToolCallEventType("pi_session", event)) {
       return enforcePolicyDecision(
         evaluateSessionToolPolicy(event.input.action),
-        confirm,
+        confirm
       );
     }
 
@@ -259,9 +274,9 @@ export function registerGuardrails(pi: ExtensionAPI) {
         evaluateModelToolPolicy(
           event.input.action,
           event.input.provider,
-          event.input.modelId,
+          event.input.modelId
         ),
-        confirm,
+        confirm
       );
     }
   });
@@ -274,8 +289,8 @@ export function registerGuardrails(pi: ExtensionAPI) {
         const ok = await ctx.ui.confirm(
           "🆕 Nieuwe sessie",
           `Er zijn ${entries} entries in de huidige sessie.\n` +
-          "Deze gaan verloren als je een nieuwe start.\n\n" +
-          "Wil je eerst compacteren of een label zetten?",
+            "Deze gaan verloren als je een nieuwe start.\n\n" +
+            "Wil je eerst compacteren of een label zetten?"
         );
         if (!ok) {
           return { cancel: true };
@@ -290,7 +305,7 @@ export function registerGuardrails(pi: ExtensionAPI) {
       const ok = await ctx.ui.confirm(
         "🍴 Fork grote sessie",
         `Deze sessie heeft ${entries} entries.\n` +
-        "Een fork maakt een nieuwe sessie aan.\n\nDoorgaan?",
+          "Een fork maakt een nieuwe sessie aan.\n\nDoorgaan?"
       );
       if (!ok) {
         return { cancel: true };
@@ -302,18 +317,26 @@ export function registerGuardrails(pi: ExtensionAPI) {
   // Houdt per turn bij welke tools zijn gebruikt.
   // Dit is de 'capture' van pi-control — in plaats van terminal output
   // wordt tool usage gelogd.
-  pi.on("turn_start", async (_event, ctx) => {
-    ctx.ui.setStatus("pi-control", `Turn ${_event.turnIndex} gestart`);
+  pi.on("turn_start", async (event, ctx) => {
+    // Statische regel van vaste breedte: dezelfde layout als elke andere
+    // surface, zodat de statuskolommen niet verspringen tussen turns.
+    statusSurfaceFor(ctx.ui)?.set("turn", {
+      label: "turn",
+      message: `Turn ${event.turnIndex} gestart`,
+    });
   });
 
-  pi.on("turn_end", async (event, _ctx) => {
+  pi.on("turn_end", async (event, ctx) => {
     pi.appendEntry(`turn-${event.turnIndex}`, {
       timestamp: new Date().toISOString(),
       tools: event.toolResults?.map((r) => r.toolName) ?? [],
     });
+    // Niets animeren is niets tonen: de turnregel verdwijnt als de turn klaar is.
+    statusSurfaceFor(ctx.ui)?.clear("turn");
   });
 
   pi.on("session_shutdown", async () => {
-    // Cleanup — opruimen bij sessie shutdown
+    // Alle leases terug en de klok stil: na shutdown kost de TUI niets meer.
+    resetMotion();
   });
 }
