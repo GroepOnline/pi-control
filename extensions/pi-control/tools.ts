@@ -501,7 +501,16 @@ export function registerPiTools(pi: ExtensionAPI) {
                   text: `**Tools (${active.length}/${all.length} actief):**\n${lines.join("\n")}`,
                 },
               ],
-              details: { all, active: activeNames },
+              details: {
+                all: all.map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  exposure: t.exposure,
+                  defaultActive: t.defaultActive,
+                  active: activeNames.has(t.name),
+                })),
+                active: [...activeNames],
+              },
             };
           }
 
@@ -557,7 +566,16 @@ export function registerPiTools(pi: ExtensionAPI) {
                   ].join("\n"),
                 },
               ],
-              details: { tool, isActive },
+              details: {
+                tool: {
+                  name: tool.name,
+                  description: tool.description,
+                  parameters: tool.parameters,
+                  exposure: tool.exposure,
+                  defaultActive: tool.defaultActive,
+                },
+                isActive,
+              },
             };
           }
         }
