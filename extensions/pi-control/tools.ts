@@ -22,6 +22,14 @@ import { statusSurfaceFor } from "./motion";
 // eerdere run ruimt dan nooit de indicator van een nieuwere run op.
 let compactRun = 0;
 
+function cloneableToolParameters(parameters: unknown): unknown {
+  try {
+    return structuredClone(parameters);
+  } catch {
+    return undefined;
+  }
+}
+
 export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_session — Sessiebeheer ─────────────────────────────────────
   pi.registerTool({
@@ -569,7 +577,7 @@ export function registerPiTools(pi: ExtensionAPI) {
                 tool: {
                   name: tool.name,
                   description: tool.description,
-                  parameters: tool.parameters,
+                  parameters: cloneableToolParameters(tool.parameters),
                   exposure: tool.exposure,
                 },
                 isActive,

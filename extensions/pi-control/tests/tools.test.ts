@@ -531,7 +531,11 @@ describe("pi_tool", () => {
     pi._tools.push({
       name: "codemode",
       description: "Run JavaScript",
-      parameters: { type: "object", properties: { code: { type: "string" } } },
+      parameters: {
+        type: "object",
+        properties: { code: { type: "string" } },
+        compile: () => ({}),
+      },
       reachesTools: (input: { code?: string }) => input.code,
     });
     const result = await tool.execute(
@@ -543,6 +547,7 @@ describe("pi_tool", () => {
     );
     expect(() => structuredClone(result.details)).not.toThrow();
     expect(result.details.tool.name).toBe("codemode");
+    expect(result.details.tool.parameters).toBeUndefined();
     expect(result.details.tool).not.toHaveProperty("defaultActive");
   });
 
