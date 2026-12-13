@@ -453,6 +453,29 @@ describe("pi_tool", () => {
     expect(result.content[0].text).toContain("actief");
   });
 
+  it("list details zijn klonbaar, ook met functie-velden op tools", async () => {
+    const ctx = createMockContext();
+    // Tools zoals codemode dragen een reachesTools-functie. Pi kloont
+    // berichten per beurt; een functie in details laat elke request falen.
+    pi._tools.push({
+      name: "codemode",
+      description: "Run JavaScript",
+      reachesTools: (input: { code?: string }) => input.code,
+    });
+    const result = await tool.execute(
+      "tc-1",
+      { action: "list" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(() => structuredClone(result.details)).not.toThrow();
+    const codemode = result.details.all.find((t: { name?: string }) => t.name === "codemode");
+    expect(codemode).toBeDefined();
+    expect(codemode).not.toHaveProperty("reachesTools");
+    expect(codemode).not.toHaveProperty("defaultActive");
+  });
+
   it("set_active vereist toolNames", async () => {
     const ctx = createMockContext();
     const result = await tool.execute(
@@ -501,6 +524,26 @@ describe("pi_tool", () => {
     );
     expect(result.content[0].text).toContain("Tool: pi_session");
     expect(result.details.tool).toBeDefined();
+  });
+
+  it("inspect details zijn klonbaar, ook met functie-velden op tools", async () => {
+    const ctx = createMockContext();
+    pi._tools.push({
+      name: "codemode",
+      description: "Run JavaScript",
+      parameters: { type: "object", properties: { code: { type: "string" } } },
+      reachesTools: (input: { code?: string }) => input.code,
+    });
+    const result = await tool.execute(
+      "tc-1",
+      { action: "inspect", toolName: "codemode" },
+      new AbortController().signal,
+      undefined,
+      ctx
+    );
+    expect(() => structuredClone(result.details)).not.toThrow();
+    expect(result.details.tool.name).toBe("codemode");
+    expect(result.details.tool).not.toHaveProperty("defaultActive");
   });
 
   it("inspect faalt bij onbekende tool", async () => {
