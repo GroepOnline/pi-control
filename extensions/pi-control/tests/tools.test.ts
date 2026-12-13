@@ -461,7 +461,7 @@ describe("pi_tool", () => {
       name: "codemode",
       description: "Run JavaScript",
       reachesTools: (input: { code?: string }) => input.code,
-    } as any);
+    });
     const result = await tool.execute(
       "tc-1",
       { action: "list" },
@@ -470,9 +470,10 @@ describe("pi_tool", () => {
       ctx
     );
     expect(() => structuredClone(result.details)).not.toThrow();
-    const codemode = result.details.all.find((t: any) => t.name === "codemode");
+    const codemode = result.details.all.find((t: { name?: string }) => t.name === "codemode");
     expect(codemode).toBeDefined();
     expect(codemode).not.toHaveProperty("reachesTools");
+    expect(codemode).not.toHaveProperty("defaultActive");
   });
 
   it("set_active vereist toolNames", async () => {
@@ -532,7 +533,7 @@ describe("pi_tool", () => {
       description: "Run JavaScript",
       parameters: { type: "object", properties: { code: { type: "string" } } },
       reachesTools: (input: { code?: string }) => input.code,
-    } as any);
+    });
     const result = await tool.execute(
       "tc-1",
       { action: "inspect", toolName: "codemode" },
@@ -542,6 +543,7 @@ describe("pi_tool", () => {
     );
     expect(() => structuredClone(result.details)).not.toThrow();
     expect(result.details.tool.name).toBe("codemode");
+    expect(result.details.tool).not.toHaveProperty("defaultActive");
   });
 
   it("inspect faalt bij onbekende tool", async () => {
