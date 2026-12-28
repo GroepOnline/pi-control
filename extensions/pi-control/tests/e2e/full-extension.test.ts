@@ -20,6 +20,7 @@ import {
 
 vi.mock("typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,
@@ -50,6 +51,7 @@ vi.mock("typebox", () => ({
 
 vi.mock("@sinclair/typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,
@@ -496,7 +498,10 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       );
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("pi_session error");
-      expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
+      expect(ctx.ui.setStatus).toHaveBeenLastCalledWith(
+        "pi-control",
+        undefined
+      );
     });
 
     it("pi_model handles setModel failure", async () => {

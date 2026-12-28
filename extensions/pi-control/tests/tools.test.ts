@@ -10,6 +10,7 @@ import { createMockPi, createMockContext } from "./helpers";
 // Mock externe dependencies
 vi.mock("@sinclair/typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,
@@ -42,8 +43,11 @@ vi.mock("@earendil-works/pi-ai", () => ({
   StringEnum: (values: readonly string[]) => ({ type: "string", enum: values }),
 }));
 
+const listSessions = vi.hoisted(() =>
+  vi.fn(async (): Promise<Record<string, unknown>[]> => [])
+);
 vi.mock("@earendil-works/pi-coding-agent", () => ({
-  SessionManager: { list: async () => [] },
+  SessionManager: { list: listSessions },
 }));
 
 type MockTool = {
@@ -100,8 +104,72 @@ describe("pi_session", () => {
     expect(result.details.sessions).toBeDefined();
   });
 
+  it("previous skips the current session without copying any messages", async () => {
+    const ctx = createMockContext();
+    const signal = new AbortController().signal;
+    const rows = ["session", "prior", "older"].map((id) => ({
+      id,
+      path: `/tmp/test/${id}.json`,
+      cwd: ctx.cwd,
+      modified: new Date(0),
+      firstMessage: "private-prompt",
+      allMessagesText: "private-output",
+    }));
+    listSessions.mockResolvedValueOnce([
+      { ...rows[2], cwd: "/different/project" },
+      ...rows,
+    ]);
+    const result = await tool.execute(
+      "tc",
+      { action: "previous" },
+      signal,
+      undefined,
+      ctx
+    );
+    expect(listSessions).toHaveBeenLastCalledWith(
+      ctx.cwd,
+      "/tmp/test",
+      undefined,
+      signal
+    );
+    expect(result.content[0].text).toContain("/tmp/test/prior.json");
+    expect(JSON.stringify(result)).not.toMatch(
+      /private-|undefined|older.json|session.json/
+    );
+    expect(pi.sendUserMessage).not.toHaveBeenCalled();
+  });
+
+  it("list paginates scoped metadata and marks the active session", async () => {
+    const ctx = createMockContext();
+    const rows = Array.from({ length: 25 }, (_, i) => ({
+      id: String(i),
+      path: i === 0 ? "/tmp/test/session.json" : `/${i}.json`,
+      cwd: ctx.cwd,
+      modified: new Date(0),
+      allMessagesText: "private-output",
+    }));
+    listSessions.mockResolvedValueOnce(rows).mockResolvedValueOnce(rows);
+    const run = (offset: number) =>
+      tool.execute(
+        "tc",
+        { action: "list", offset },
+        new AbortController().signal,
+        undefined,
+        ctx
+      );
+    const first = await run(0);
+    expect(first.details.sessions).toHaveLength(20);
+    expect(first.content[0].text).toContain("/tmp/test/session.json");
+    expect(first.details.nextOffset).toBe(20);
+    expect(JSON.stringify(first)).not.toMatch(/private-|undefined/);
+    expect((await run(20)).details.sessions).toHaveLength(5);
+  });
+
   it("inspect retourneert sessie details", async () => {
     const ctx = createMockContext();
+    const entries = [{ id: "leaf-1", message: "private-prompt" }];
+    ctx.sessionManager.getEntries = () => entries;
+    ctx.sessionManager.getBranch = () => entries;
     const result = await tool.execute(
       "tc-1",
       { action: "inspect" },
@@ -111,8 +179,10 @@ describe("pi_session", () => {
     );
     expect(result.content[0].text).toContain("Huidige sessie");
     expect(result.content[0].text).toContain("Totale entries");
-    expect(result.details.entries).toBeDefined();
-    expect(result.details.branch).toBeDefined();
+    expect(result.details.entries).toBe(1);
+    expect(result.details.branch).toBe(1);
+    expect(result.details.activeTools).toContain("pi_session");
+    expect(JSON.stringify(result)).not.toContain("private-prompt");
     expect(result.details.leafId).toBeDefined();
   });
 
@@ -453,6 +523,24 @@ describe("pi_tool", () => {
     expect(result.content[0].text).toContain("actief");
   });
 
+  it("filters before paginating and bounds tool descriptions", async () => {
+    for (let i = 0; i < 24; i++) {
+      pi.registerTool({ name: `demo_${i}`, description: "x".repeat(9000) });
+    }
+    const result = await tool.execute(
+      "tc",
+      { action: "list", prefix: "demo_", offset: 20 },
+      new AbortController().signal,
+      undefined,
+      createMockContext()
+    );
+    expect(result.details.total).toBe(24);
+    expect(result.details.all).toHaveLength(4);
+    expect(result.content[0].text).toContain("✅ actief — **demo_20**");
+    expect(result.content[0].text).not.toContain("pi_session");
+    expect(JSON.stringify(result)).not.toContain("x".repeat(161));
+  });
+
   it("list details zijn klonbaar, ook met functie-velden op tools", async () => {
     const ctx = createMockContext();
     // Tools zoals codemode dragen een reachesTools-functie. Pi kloont
@@ -470,7 +558,9 @@ describe("pi_tool", () => {
       ctx
     );
     expect(() => structuredClone(result.details)).not.toThrow();
-    const codemode = result.details.all.find((t: { name?: string }) => t.name === "codemode");
+    const codemode = result.details.all.find(
+      (t: { name?: string }) => t.name === "codemode"
+    );
     expect(codemode).toBeDefined();
     expect(codemode).not.toHaveProperty("reachesTools");
     expect(codemode).not.toHaveProperty("defaultActive");
@@ -499,6 +589,7 @@ describe("pi_tool", () => {
     );
     expect(result.content[0].text).toContain("Actieve tools ingesteld");
     expect(pi.setActiveTools).toHaveBeenCalledWith(["pi_session"]);
+    expect(result.details.active).toEqual(["pi_session"]);
   });
 
   it("inspect vereist toolName", async () => {
@@ -523,6 +614,7 @@ describe("pi_tool", () => {
       ctx
     );
     expect(result.content[0].text).toContain("Tool: pi_session");
+    expect(result.details.isActive).toBe(true);
     expect(result.details.tool).toBeDefined();
   });
 
