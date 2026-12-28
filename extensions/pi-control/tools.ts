@@ -22,6 +22,14 @@ import { statusSurfaceFor } from "./motion";
 // eerdere run ruimt dan nooit de indicator van een nieuwere run op.
 let compactRun = 0;
 
+const PAGE_SIZE = 20;
+const pageOffset = Type.Optional(
+  Type.Integer({
+    minimum: 0,
+    description: "Zero-based list offset, 20 per page",
+  })
+);
+
 function cloneableToolParameters(parameters: unknown): unknown {
   try {
     return structuredClone(parameters);
@@ -36,14 +44,14 @@ export function registerPiTools(pi: ExtensionAPI) {
     name: "pi_session",
     label: "Pi Session",
     description:
-      "Manage Pi sessions: list, inspect, fork, switch, compact, navigate tree, " +
+      "Manage Pi sessions: list or previous (metadata only, no switch), inspect, fork, switch, compact, navigate tree, " +
       "set labels, and rename sessions. " +
       "Pi sessiebeheer — lijst, inspecteer, fork, switch, compact, en label sessies. " +
       "in plaats van terminals te controleren, beheer je Pi's sessies.",
     promptSnippet: "List, inspect, fork, switch, compact, or label Pi sessions",
     promptGuidelines: [
       "Use pi_session to manage Pi's own sessions — the session tree is Pi's equivalent of terminal state.",
-      "Use pi_session list to discover available sessions before switching.",
+      "Use pi_session previous for the most recently modified other session here, or list before switching.",
       "Use pi_session inspect to check current session details (entries, branch, leafId).",
       "Use pi_session fork to create a branch from a specific entry before making changes.",
       "Use pi_session compact when a session grows large and needs summarization.",
@@ -54,6 +62,7 @@ export function registerPiTools(pi: ExtensionAPI) {
     parameters: Type.Object({
       action: StringEnum([
         "list",
+        "previous",
         "inspect",
         "fork",
         "switch",
@@ -62,6 +71,7 @@ export function registerPiTools(pi: ExtensionAPI) {
         "label",
         "rename",
       ] as const),
+      offset: pageOffset,
       entryId: Type.Optional(
         Type.String({
           description: "Entry ID for fork/navigate/label operations",
@@ -86,23 +96,57 @@ export function registerPiTools(pi: ExtensionAPI) {
       try {
         switch (params.action) {
           // ── list ─────────────────────────────────────────────────
+          case "previous":
           case "list": {
-            const sessions = await SessionManager.list(ctx.cwd);
-            const lines = sessions.map(
-              (s, i) => `${i + 1}. ${s.file}${s.name ? ` (${s.name})` : ""}`
+            const previous = params.action === "previous";
+            const manager = ctx.sessionManager;
+            const current = manager.getSessionFile();
+            const currentId = manager.getSessionId();
+            // The SDK orders by modification time. A custom directory may
+            // contain sessions for multiple projects. Never return message fields.
+            const rows = await SessionManager.list(
+              ctx.cwd,
+              manager.getSessionDir(),
+              undefined,
+              signal
             );
+            signal?.throwIfAborted();
+            const matches = rows.filter(
+              (s) =>
+                s.cwd === ctx.cwd &&
+                (!previous || (s.path !== current && s.id !== currentId))
+            );
+            const offset = previous ? 0 : (params.offset ?? 0);
+            const end = offset + (previous ? 1 : PAGE_SIZE);
+            const sessions = matches.slice(offset, end).map((s) => ({
+              path: s.path,
+              id: s.id,
+              name: s.name?.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 100),
+              modified: s.modified.toISOString(),
+              current: s.path === current || s.id === currentId,
+            }));
+            const nextOffset = !previous && end < matches.length ? end : null;
+            const lines = sessions.map(
+              (s, i) =>
+                `${offset + i + 1}. ${s.path}${s.current ? " [actief]" : ""}${s.name ? ` (${s.name})` : ""} · ${s.modified}`
+            );
+            const title = previous
+              ? "Vorige sessie"
+              : `Beschikbare sessies (${matches.length})`;
             return {
               content: [
                 {
                   type: "text" as const,
-                  text:
-                    `**Beschikbare sessies (${sessions.length}):**\n` +
-                    (lines.length > 0
-                      ? lines.join("\n")
-                      : "(geen sessies gevonden)"),
+                  text: [
+                    `**${title}:**`,
+                    lines.join("\n") || "(geen sessies gevonden)",
+                    ...(nextOffset === null
+                      ? []
+                      : [`Verder: offset=${nextOffset}`]),
+                  ].join("\n"),
                 },
               ],
-              details: { sessions },
+              details: { sessions, nextOffset },
             };
           }
 
@@ -112,7 +156,7 @@ export function registerPiTools(pi: ExtensionAPI) {
             const branch = ctx.sessionManager.getBranch();
             const leafId = ctx.sessionManager.getLeafId();
             const tools = pi.getAllTools();
-            const activeNames = pi.getActiveTools().map((t) => t.name);
+            const activeNames = pi.getActiveTools();
 
             return {
               content: [
@@ -129,7 +173,12 @@ export function registerPiTools(pi: ExtensionAPI) {
                   ].join("\n"),
                 },
               ],
-              details: { entries, branch, leafId, activeTools: activeNames },
+              details: {
+                entries: entries.length,
+                branch: branch.length,
+                leafId,
+                activeTools: activeNames,
+              },
             };
           }
 
@@ -479,6 +528,10 @@ export function registerPiTools(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       action: StringEnum(["list", "set_active", "inspect"] as const),
+      offset: pageOffset,
+      prefix: Type.Optional(
+        Type.String({ description: "Tool name prefix for list" })
+      ),
       toolNames: Type.Optional(
         Type.Array(Type.String(), {
           description:
@@ -495,24 +548,39 @@ export function registerPiTools(pi: ExtensionAPI) {
           case "list": {
             const all = pi.getAllTools();
             const active = pi.getActiveTools();
-            const activeNames = new Set(active.map((t) => t.name));
-            const lines = all.map((t) => {
+            const activeNames = new Set(active);
+            const matches = all.filter((t) =>
+              t.name.startsWith(params.prefix ?? "")
+            );
+            const offset = params.offset ?? 0;
+            const end = offset + PAGE_SIZE;
+            const page = matches.slice(offset, end);
+            const nextOffset = end < matches.length ? end : null;
+            const lines = page.map((t) => {
               const status = activeNames.has(t.name)
                 ? "✅ actief"
                 : "⬜ inactief";
-              return `${status} — **${t.name}**: ${t.description?.split("\n")[0] ?? "(geen beschrijving)"}`;
+              return `${status} — **${t.name}**: ${t.description?.slice(0, 160).split("\n")[0] ?? "(geen beschrijving)"}`;
             });
             return {
               content: [
                 {
                   type: "text" as const,
-                  text: `**Tools (${active.length}/${all.length} actief):**\n${lines.join("\n")}`,
+                  text: [
+                    `**Tools (${active.length}/${all.length} actief):**`,
+                    ...lines,
+                    ...(nextOffset === null
+                      ? []
+                      : [`Verder: offset=${nextOffset}`]),
+                  ].join("\n"),
                 },
               ],
               details: {
-                all: all.map((t) => ({
+                nextOffset,
+                total: matches.length,
+                all: page.map((t) => ({
                   name: t.name,
-                  description: t.description,
+                  description: t.description?.slice(0, 160),
                   exposure: t.exposure,
                   active: activeNames.has(t.name),
                 })),
@@ -531,12 +599,12 @@ export function registerPiTools(pi: ExtensionAPI) {
               content: [
                 {
                   type: "text" as const,
-                  text: `✅ Actieve tools ingesteld (${active.length} tools actief): ${active.map((t) => t.name).join(", ")}`,
+                  text: `✅ Actieve tools ingesteld (${active.length} tools actief): ${active.join(", ")}`,
                 },
               ],
               details: {
                 action: "set_active",
-                active: active.map((t) => t.name),
+                active,
               },
             };
           }
@@ -558,9 +626,7 @@ export function registerPiTools(pi: ExtensionAPI) {
                 isError: true,
               };
             }
-            const isActive = pi
-              .getActiveTools()
-              .some((t) => t.name === tool.name);
+            const isActive = pi.getActiveTools().includes(tool.name);
             return {
               content: [
                 {
@@ -700,7 +766,7 @@ export function registerPiTools(pi: ExtensionAPI) {
                       : "Geen entry om te vergelijken",
                   },
                 ],
-                details: { entries, target: targetEntry },
+                details: { entries: entries.length, target: targetEntry?.id },
               };
             }
             // Zoek bewaarde state voor diff
@@ -986,7 +1052,7 @@ function verifyTool(
   const { observations, checks, failures } = output;
   const all = pi.getAllTools();
   const active = pi.getActiveTools();
-  const activeNames = new Set(active.map((t) => t.name));
+  const activeNames = new Set(active);
   observations.push(`Tools: ${active.length}/${all.length} actief`);
 
   if (expectations) {

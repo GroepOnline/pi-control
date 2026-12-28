@@ -92,16 +92,17 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ### `pi_session` — manage sessions
 
-| Action     | Description                                                |
-| ---------- | ---------------------------------------------------------- |
-| `list`     | List available sessions.                                   |
-| `inspect`  | Show current session details (entry count, branch, model). |
-| `fork`     | Fork from an entry into a new session.                     |
-| `switch`   | Switch to another session.                                 |
-| `compact`  | Compact the current session.                               |
-| `navigate` | Move through the session tree.                             |
-| `label`    | Set or clear a label on an entry.                          |
-| `rename`   | Rename the session.                                        |
+| Action     | Description                                                                         |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `list`     | List session metadata for this cwd, 20 per page (`offset`).                         |
+| `previous` | Find the last modified other session here, without switching or returning messages. |
+| `inspect`  | Show counts, leaf ID and active tool names, not session entries.                    |
+| `fork`     | Fork from an entry into a new session.                                              |
+| `switch`   | Switch to another session.                                                          |
+| `compact`  | Compact the current session.                                                        |
+| `navigate` | Move through the session tree.                                                      |
+| `label`    | Set or clear a label on an entry.                                                   |
+| `rename`   | Rename the session.                                                                 |
 
 ### `pi_model` — control model and thinking
 
@@ -114,11 +115,11 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ### `pi_tool` — gate the active toolset
 
-| Action       | Description                                      |
-| ------------ | ------------------------------------------------ |
-| `list`       | Show all tools and their active/inactive status. |
-| `inspect`    | Show details for a specific tool.                |
-| `set_active` | Replace the complete active tool set.            |
+| Action       | Description                                                                     |
+| ------------ | ------------------------------------------------------------------------------- |
+| `list`       | Show tool status, 20 per page. Optional `prefix` filters names before `offset`. |
+| `inspect`    | Show details for a specific tool.                                               |
+| `set_active` | Replace the complete active tool set.                                           |
 
 > `set_active` is a **replacement**, not a toggle: it defines the full set of active tools. Inspect first, then set the smallest set you need.
 
