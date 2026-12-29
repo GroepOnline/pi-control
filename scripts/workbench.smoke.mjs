@@ -6,20 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const packages =
-  process.env.PI_PACKAGES_DIR ??
-  fileURLToPath(new URL("../node_modules/@earendil-works", import.meta.url));
-const {
+import {
   createCodemodeExtension,
   createAgentSession,
   DefaultResourceLoader,
   ModelRuntime,
   SessionManager,
   SettingsManager,
-} = await import(join(packages, "pi-coding-agent/dist/index.js"));
-const { createAssistantMessageEventStream } = await import(
-  join(packages, "pi-ai/dist/utils/event-stream.js")
-);
+} from "@earendil-works/pi-coding-agent";
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 const dir = await mkdtemp(join(tmpdir(), "pi-bash-jobs-test-"));
 process.env.TMPDIR = dir;
 process.env.PI_CONTROL_WORKBENCH = "1";
@@ -299,7 +294,11 @@ try {
   assert(usage.tools.find((t) => t.name === "bash_job").errors > 0);
   assert(!notifications.at(-1).includes("fixture guard denied"));
   // Optional external skill: exercise the canonical scaffold and checks, never execute a user notebook.
-  if (process.env.JUPYTER_NOTEBOOK_SKILL) {
+  if (process.argv.includes("--notebook")) {
+    assert(
+      process.env.JUPYTER_NOTEBOOK_SKILL,
+      "Set JUPYTER_NOTEBOOK_SKILL to the reviewed runner directory"
+    );
     const scaffold = await start(
       'python3 -B "$JUPYTER_NOTEBOOK_SKILL/scripts/new_notebook.py" --kind experiment --title "Offline probe" --out probe.ipynb && python3 -B "$JUPYTER_NOTEBOOK_SKILL/scripts/validate_notebook.py" probe.ipynb'
     );

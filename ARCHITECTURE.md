@@ -56,4 +56,4 @@ npm run verify:package
 node scripts/workbench.smoke.mjs
 ```
 
-Set `PI_PACKAGES_DIR` to an installed Pi 1.12 `node_modules/@earendil-works` to check a different host. Optionally point `JUPYTER_NOTEBOOK_SKILL` at a trusted, reviewed skill directory to exercise scaffolding, validation and digest rejection through the job tool. Neither check contacts a model or runs arbitrary notebook cells. For kernel evidence use the runner's own isolated test and signed-off inputs.
+The smoke test uses the locked Pi SDK. Optionally point `JUPYTER_NOTEBOOK_SKILL` at a trusted, reviewed skill directory and run `npm run test:workbench -- --notebook` to exercise scaffolding, validation and digest rejection through the job tool. Neither check contacts a model or runs arbitrary notebook cells. For kernel evidence use the runner's own isolated test and signed-off inputs.

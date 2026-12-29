@@ -69,7 +69,7 @@ export function registerContext(
   let notified = false;
   let stats = totals();
   let previous:
-    | { prompt: number; model: string; time: number; cached: boolean }
+    | { prompt: number; model: string; time: number; hasCache: boolean }
     | undefined;
   const tools = new Map<string, ToolStats>();
   const agents = { started: 0, completed: 0, failed: 0, compacted: 0 };
@@ -89,12 +89,16 @@ export function registerContext(
     previous = undefined;
     stats = totals();
     toolset = undefined;
-    agents.started = agents.completed = agents.failed = agents.compacted = 0;
+    agents.started = 0;
+    agents.completed = 0;
+    agents.failed = 0;
+    agents.compacted = 0;
     tools.clear();
   });
   function resetComparison() {
     previous = undefined;
-    stats.warmRead = stats.warmPrompt = 0;
+    stats.warmRead = 0;
+    stats.warmPrompt = 0;
   }
   pi.on("session_tree", () => {
     resetComparison();
@@ -132,13 +136,13 @@ export function registerContext(
       m.responseModel ?? m.model,
     ]);
     if (previous && previous.model !== model) resetComparison();
-    const cached = Boolean(previous?.cached || cacheRead || cacheWrite);
+    const hasCache = Boolean(previous?.hasCache || cacheRead || cacheWrite);
     // Like Pi notices.cacheMisses: compare only overlapping prompts above the noise floor.
     if (previous) {
       stats.warmRead += cacheRead;
       stats.warmPrompt += prompt;
     }
-    if (previous && cached) {
+    if (previous && hasCache) {
       const missed = Math.min(previous.prompt, prompt) - cacheRead;
       if (missed > 1024) {
         stats.misses++;
@@ -150,7 +154,7 @@ export function registerContext(
         stats.lastMiss = `${gap}m between requests`;
       }
     }
-    previous = { prompt, model, time: m.timestamp, cached };
+    previous = { prompt, model, time: m.timestamp, hasCache };
   });
 
   pi.registerCommand("context", {
@@ -231,7 +235,7 @@ export function registerContext(
         );
         return ctx.ui.notify(lines.join("\n"), "info");
       }
-      if (stats.warmPrompt && previous?.cached)
+      if (stats.warmPrompt && previous?.hasCache)
         lines.push(
           `Warm reuse ${percent(stats.warmRead, stats.warmPrompt)} · ${stats.warmRead}/${stats.warmPrompt} tokens`
         );
@@ -241,7 +245,7 @@ export function registerContext(
         );
       if (view === "cache" || stats.misses)
         lines.push(
-          !previous?.cached
+          !previous?.hasCache
             ? "No current cache activity reported; no savings assumed."
             : !stats.warmPrompt
               ? "Waiting for a second request on this model."
