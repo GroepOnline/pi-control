@@ -2,6 +2,7 @@
 
 ## 0.2.0
 
+- `/new` no longer asks about compaction or labels when Pi has saved the previous session. Unsaved conversations still require confirmation before they can be discarded.
 - Add a native F6 overlay with search, live task metadata, session links, per-session settings and provider-owned quota cards. Keep existing report commands for noninteractive use.
 - Project management schemas out of Code Mode requests, preserve direct calls otherwise, and offer a small recovery hint for missing tool names. Handoff bounded cold-cache checks and unread job failures without launching a model or auto-continuing.
 

@@ -3,6 +3,9 @@
  * Test alle guard lagen: bash, session lifecycle, model, turn monitoring
  */
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   evaluateBashPolicy,
@@ -316,39 +319,49 @@ describe("Session lifecycle guard", () => {
     );
   });
 
-  it("vraagt bevestiging bij switch met >20 entries", async () => {
-    const confirmSpy = vi.fn(async () => true);
-    const ctx = createMockContext({
-      sessionManager: {
-        ...createMockContext().sessionManager,
-        getEntries: () => Array(25).fill({ id: "e" }),
-      },
-      ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
-    });
-    await pi._emit("session_before_switch", { reason: "new" }, ctx);
-    expect(confirmSpy).toHaveBeenCalledWith(
-      expect.stringContaining("Nieuwe sessie"),
-      expect.stringContaining("25 entries")
-    );
+  it("laat /new zonder bevestiging toe als de sessie op schijf staat", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pi-control-session-"));
+    try {
+      const file = join(dir, "saved.jsonl");
+      await writeFile(file, '{"type":"session"}\n');
+      const ctx = createMockContext();
+      ctx.sessionManager.getSessionFile.mockReturnValue(file);
+      ctx.sessionManager.getEntries.mockReturnValue(
+        Array(1086).fill({ id: "e" })
+      );
+      expect(
+        (await pi._emit("session_before_switch", { reason: "new" }, ctx))[0]
+      ).toBeUndefined();
+      expect(ctx.ui.confirm).not.toHaveBeenCalled();
+      expect(ctx.compact).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
-  it("annuleert switch bij weigering", async () => {
-    const ctx = createMockContext({
-      sessionManager: {
-        ...createMockContext().sessionManager,
-        getEntries: () => Array(25).fill({ id: "e" }),
-      },
-      ui: { confirm: async () => false, notify: vi.fn(), setStatus: vi.fn() },
-    });
-    const results = await pi._emit(
-      "session_before_switch",
-      { reason: "new" },
-      ctx
-    );
-    expect(results[0]).toEqual({ cancel: true });
-  });
+  it.each([undefined, "/missing/pi-test-session.jsonl"])(
+    "bevestigt verlies zonder sessiebestand (%s)",
+    async (file) => {
+      const ctx = createMockContext();
+      ctx.sessionManager.getSessionFile.mockReturnValue(file);
+      ctx.sessionManager.getEntries.mockReturnValue([
+        { type: "message", message: { role: "user" } },
+      ]);
+      ctx.ui.confirm.mockResolvedValueOnce(false);
+      const emitNew = () =>
+        pi._emit("session_before_switch", { reason: "new" }, ctx);
+      expect((await emitNew())[0]).toEqual({ cancel: true });
+      expect(ctx.ui.confirm).toHaveBeenCalledWith(
+        expect.stringContaining("Nieuwe sessie"),
+        expect.stringMatching(
+          /niet opgeslagen.*Toch een nieuwe sessie starten/s
+        )
+      );
+      expect((await emitNew())[0]).toBeUndefined();
+    }
+  );
 
-  it("geen bevestiging bij kleine sessie", async () => {
+  it("geen bevestiging bij kleine sessie zonder gesprek", async () => {
     const confirmSpy = vi.fn(async () => true);
     const ctx = createMockContext({
       sessionManager: {
