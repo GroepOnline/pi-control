@@ -1,0 +1,54 @@
+extensions/pi-control/workbench/hashline.ts
+  s_4161fc8a9ec862::t_8c3bc4736c21c1 1-74
+  s_4161fc8a9ec862::t_5deadb5898901b 75-77
+package.json
+  s_4161fc8a9ec862::t_39b3478dcf132a 56
+  s_4161fc8a9ec862::t_1876e0962cf647 3
+README.md
+  s_4161fc8a9ec862::t_a0eda29fe16d2c 33-62
+extensions/pi-control/workbench/settings.ts
+  s_4161fc8a9ec862::t_12db0a14ac0ce8 1-20
+  s_4161fc8a9ec862::t_b22045748ab336 21-23
+extensions/pi-control/index.ts
+  s_4161fc8a9ec862::t_ad10f430324773 28,32-34,41
+extensions/pi-control/workbench/index.ts
+  s_4161fc8a9ec862::t_ebc3f1e8db24eb 1-4,6-33,35-179,186-202
+  s_4161fc8a9ec862::t_c8cbadc26b65af 180-185
+  s_4161fc8a9ec862::t_1becde300f7739 5,34
+  s_4161fc8a9ec862::t_907c2d8ee1060b 203-205
+extensions/pi-control/tests/workbench.test.ts
+  s_4161fc8a9ec862::t_24b5beda870b7a 1-2,5-32,66-158,162-166
+  s_4161fc8a9ec862::t_54b25eee6c3395 3-4,33-65,159-161
+  s_4161fc8a9ec862::t_e86705a9c008a6 167-169
+CHANGELOG.md
+  s_4161fc8a9ec862::t_714511b8a8def0 6
+  s_4161fc8a9ec862::t_db985d0f9a8846 3-5,7
+extensions/pi-control/workbench/jobs.ts
+  s_4161fc8a9ec862::t_0a1c6d566aabdc 1-35,37-43,50-125,127-137,139-156,158-174,177-179,181-195,198-200,202-209
+  s_4161fc8a9ec862::t_09873d137d1ea7 36,44-49,126,138,157
+  s_4161fc8a9ec862::t_8f525296e1d7fa 175-176,180,196-197,201
+  s_4161fc8a9ec862::t_b8d2fecbb56762 210-212
+extensions/pi-control/guardrails.ts
+  s_4161fc8a9ec862::t_45eed943771d29 272-284
+  s_4161fc8a9ec862::t_d43b06f18c3d50 285-287
+extensions/pi-control/package-lock.json
+  s_4161fc8a9ec862::t_8bcc29a9bf92bb 26-28,36-38,53-55,70-72,87-89,104-106,121-123,138-140,158-160,178-180,198-200,218-220,238-240,258-260,274-290,292-294,309-311,326-328,892-909,952-954,974,981-983,987,997-1012,1023-1025,1029,1098-1100,1106-1107,1120-1121,1125
+package-lock.json
+  s_4161fc8a9ec862::t_be2f21dcf54d4c 3,9,446-448,452-453,460-462,469-470,509-511,522-524,528-533,544,547,567-569,573,581-583,591-593,601-603,1643-1645
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cd96f70544d44000e36565cf6322ac9115e6aae",
+  "prompts": {},
+  "sessions": {
+    "s_4161fc8a9ec862": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2bfb1-b267-720e-a888-7e83fb992316",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
