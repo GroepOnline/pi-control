@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Add an opt-in workbench for Pi 1.12 with guarded background jobs, per-tool and provider token accounting, Code Mode budgets, native compaction previews and local discovery. Existing users keep their current tool set.
+- Add optional revision-checked hashline edits, retained-output filtering and allowlisted Markdown requests. Require confirmation before expanding the active tool set.
+
 ## 0.1.4
 
 - Match the Pi SDK session paths and active tool names. Add a read-only `pi_session previous` lookup for the current project.

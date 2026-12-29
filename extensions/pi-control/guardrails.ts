@@ -269,6 +269,26 @@ export function registerGuardrails(pi: ExtensionAPI) {
       );
     }
 
+    if (
+      isToolCallEventType("pi_tool", event) &&
+      event.input.action === "set_active"
+    ) {
+      const current = new Set(pi.getActiveTools());
+      const names = event.input.toolNames;
+      if (Array.isArray(names) && names.some((name) => !current.has(name))) {
+        return enforcePolicyDecision(
+          {
+            kind: "require_approval",
+            title: "Activate additional tools?",
+            reason: "This changes which tools the model can call.",
+            deniedReason: "Tool activation not approved",
+          },
+          confirm,
+          names.filter((name) => !current.has(name)).join(", ")
+        );
+      }
+    }
+
     if (isToolCallEventType("pi_model", event)) {
       return enforcePolicyDecision(
         evaluateModelToolPolicy(

@@ -25,24 +25,26 @@ import { registerPiVerifyCommand } from "./commands/pi-verify";
 import { registerPiQaCommand } from "./commands/pi-qa";
 import { registerPiTools } from "./tools";
 import { registerGuardrails } from "./guardrails";
+import { registerWorkbench } from "./workbench";
 
 export default function (pi: ExtensionAPI) {
   // ── Slash commands ─────────────────────────────────────────────────
-  registerPiDemoCommand(pi);       // /pi-demo
-  registerPiVerifyCommand(pi);     // /pi-verify
-  registerPiQaCommand(pi);         // /pi-qa
+  registerPiDemoCommand(pi); // /pi-demo
+  registerPiVerifyCommand(pi); // /pi-verify
+  registerPiQaCommand(pi); // /pi-qa
 
   // ── Custom tools voor de LLM ────────────────────────────────────────
   registerPiTools(pi);
 
   // ── Event guardrails ────────────────────────────────────────────────
   registerGuardrails(pi);
+  if (process.env.PI_CONTROL_WORKBENCH === "1") registerWorkbench(pi);
 
   // ── Startup melding ─────────────────────────────────────────────────
   pi.on("session_start", async (_event, ctx) => {
     ctx.ui.notify(
       "pi-control geladen — /pi-demo, /pi-verify, /pi-qa, pi_* tools beschikbaar",
-      "info",
+      "info"
     );
   });
 }

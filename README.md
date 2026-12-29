@@ -30,6 +30,36 @@ Pi loads the extension and its packaged operating skill automatically.
 
 The hero above is the operating contract: capture current state, change the smallest surface possible, verify what Pi is actually running, and keep the evidence. There is no sidecar daemon or shadow state store.
 
+## Local workbench (Pi 1.12, opt in)
+
+Start a fresh session with `PI_CONTROL_WORKBENCH=1 pi --tools +codemode`. Remove any separate extension that declares `bash_job`, `/bash-jobs` or `/context` first. Unset the variable to go back. Native Bash, read and edit must already be available; the workbench never enables them. It does not choose providers, retry commands, start servers or alter account settings.
+
+- `/context`: live window vs cumulative successful assistant requests since load. Cached tokens are reused input, **not** free space. `/context cache` shows warm reuse, estimated missed prefix tokens above Pi's 1,024-token noise floor and the last request gap or model switch. Resets comparisons after compaction and branch navigation. This is not a bill or a reconstruction of past sessions.
+- `/context tools` ranks errors, text tokens and duration. Counts include nested calls, but only outer result text contributes estimated tokens (characters / 4, excludes images). No prompts, payloads or command output in metrics. Optional subagent lifecycle counters consume public events only. `/context find grep` lists matching tool names; `/context settings` shows effective options. `/context json` emits counters via a UI notification, including in Pi RPC mode.
+- `bash_job`: `{"action":"auto","command":"rg -l 'TODO' src"}` returns the result or a pending ID. Use `start` for immediate background work. Collect once with `{"action":"wait","ids":["bash-…"],"contains":"test","tailTokens":256}`. This filters retained lines literally, not through a shell. Status and failures survive filtering. Up to three concurrent jobs, 16 retained, 8 KiB per tail and per batch. Re-read a tail without rerunning the command. `/bash-jobs [cancel <id>]` shows status or requests cancellation. Shutdown cancels pending jobs.
+- For public docs only, optionally set `PI_CONTROL_DOC_HOSTS=docs.example.org` (comma-separated exact trusted hosts). `{"action":"fetch","url":"https://docs.example.org/guide"}` runs curl through guarded Bash, requests Markdown, accepts text/plain, and omits HTML and redirects. Never put credentials in the URL. This is content negotiation, not HTML conversion.
+- For anchored edits also set `PI_CONTROL_HASHLINE=1`. Call `pi_hashline` with `{"action":"read","path":"file.ts"}`, then `{"action":"after","path":"file.ts","anchor":"2#0123456789ab","text":"new line"}` using the returned anchor. Also supports `before` and `replace`. A changed revision, ambiguous context or incomplete native read fails closed. Native edit still owns the mutation queue and matching. Use normal read/edit for large files.
+- Code Mode uses Pi's own truncation, including its full-output location. Explicit script budgets win. Smaller windows (≤32k) default to at most 1,024 estimated tokens. Native compaction retains both ends of long text logs, without altering session messages. No custom summarizer.
+
+Optional `settings.json` defaults, applied at session start:
+
+```json
+{
+  "workbench": {
+    "autoMs": 300,
+    "jobTokens": 1024,
+    "codeTokens": 2048,
+    "warnTokens": 2048,
+    "stripAnsi": true,
+    "compactLogs": true,
+    "hints": true,
+    "repair": true
+  }
+}
+```
+
+`autoMs`: 0–5000 (0 always returns an ID). `jobTokens`: 1–2048, still subject to the UTF-8 byte limit. Code and warning budgets: 0–10000 (0 disables that override). Repair trims wait IDs and removes a single enclosing JavaScript fence before validation by the sandbox; it never retries a side effect. ANSI cleanup affects outer Bash and Code Mode text, not file reads or nested data. Native tool activation, retry and cache notice settings remain independent.
+
 ## Three useful things to do first
 
 ### Verify what Pi is actually running

@@ -1,6 +1,6 @@
 {
   "name": "@groeponline/pi-control",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Pi extension and operator control plane: manage agent sessions, switch models, gate tools, snapshot runtime state, enforce guardrails, and verify changes with QA evidence.",
   "type": "module",
   "author": "GroepOnline",
@@ -53,6 +53,7 @@
     "extensions/pi-control/index.ts",
     "extensions/pi-control/guardrails.ts",
     "extensions/pi-control/tools.ts",
+    "extensions/pi-control/workbench",
     "extensions/pi-control/commands",
     "extensions/pi-control/motion",
     "skills",
