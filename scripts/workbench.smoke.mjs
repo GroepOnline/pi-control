@@ -39,6 +39,9 @@ const settingsManager = SettingsManager.inMemory({
   retry: { enabled: false },
 });
 let identicalNativeHooks = 0;
+let onFailed;
+const advisories = [];
+
 const loader = new DefaultResourceLoader({
   cwd: dir,
   agentDir: dir,
@@ -52,6 +55,10 @@ const loader = new DefaultResourceLoader({
   extensionFactories: [
     createCodemodeExtension(),
     (pi) => {
+      pi.events.on("pi-control:job", (event) => {
+        if (event.phase === "settled" && event.status === "failed")
+          onFailed?.(event.id);
+      });
       pi.on("tool_call", (event) => {
         if (event.toolName !== "bash") return;
         identicalNativeHooks++;
@@ -79,6 +86,11 @@ const { session } = await createAgentSession({
   resourceLoader: loader,
   sessionManager: SessionManager.inMemory(dir),
   tools: [
+    "pi_session",
+    "pi_tool",
+    "pi_verify",
+    "pi_state",
+    "pi_model",
     "bash",
     "bash_job",
     "codemode",
@@ -104,17 +116,62 @@ await session.bindExtensions({
 session.subscribe((event) => {
   if (
     event.type === "tool_execution_end" &&
-    ["bash_job", "codemode", "pi_hashline", "outline"].includes(event.toolName)
+    ["bash_job", "codemode", "pi_hashline", "outline", "pi_sessions"].includes(
+      event.toolName
+    )
   )
     results.push(event);
 });
 session.agent.streamFunction = (_model, context) => {
   const tools = new Set();
+  advisories.push(
+    context.messages.flatMap((m) =>
+      m.role === "user" && Array.isArray(m.content)
+        ? m.content
+            .filter(
+              (p) =>
+                p.type === "text" &&
+                p.text.startsWith("Local signals, if relevant:")
+            )
+            .map((p) => p.text)
+        : []
+    )
+  );
   for (const entry of context.messages)
     if (entry.role === "system") {
       for (const tool of entry.toolsRemoved ?? []) tools.delete(tool.name);
       for (const tool of entry.toolsAdded ?? []) tools.add(tool.name);
     }
+  for (const name of [
+    "pi_session",
+    "pi_tool",
+    "pi_verify",
+    "pi_state",
+    "pi_model",
+  ]) {
+    if (session.getActiveToolNames().includes(name))
+      assert.equal(
+        tools.has(name),
+        !tools.has("codemode"),
+        "Unexpected declaration: " + name
+      );
+  }
+  if (
+    tools.has("codemode") &&
+    session.getActiveToolNames().includes("pi_session")
+  ) {
+    const prompt = JSON.stringify(
+      context.messages
+        .filter((m) => m.role === "system")
+        .map(({ content, sections }) => ({ content, sections }))
+    );
+    assert(
+      prompt.includes(
+        "Pi via codemode: pi_session history/fork, pi_model providers/thinking, pi_tool list/inspect, pi_state snapshot/diff, pi_verify checks"
+      ),
+      "Admin index missing"
+    );
+  }
   assert(tools.has("bash_job"));
   assert(tools.has("bash"), "Bash should remain declared");
   const args = next;
@@ -132,13 +189,15 @@ session.agent.streamFunction = (_model, context) => {
         ? {
             type: "toolCall",
             id: `toolu_fixture${++callIndex}`,
-            name: args.path
-              ? args.action
-                ? "pi_hashline"
-                : "outline"
-              : args.code
-                ? "codemode"
-                : "bash_job",
+            name: args.typo
+              ? "pi_sessions"
+              : args.path
+                ? args.action
+                  ? "pi_hashline"
+                  : "outline"
+                : args.code
+                  ? "codemode"
+                  : "bash_job",
             arguments: args,
           }
         : { type: "text", text: "done" },
@@ -231,6 +290,31 @@ try {
       .error
   );
   console.log("Hashline CRLF insert + stale revision rejected");
+  const admins = session.getActiveToolNames();
+  assert(admins.includes("pi_session"));
+  const typo = await call({ typo: true });
+  assert(
+    typo.error && typo.text.includes('api("pi_session")'),
+    "Missing schema hint for a typo"
+  );
+  const discover = await call({ code: 'return await api("pi_session")' });
+  assert(
+    !discover.error && discover.text.includes("previous"),
+    "Session schema unreachable"
+  );
+  const direct = await call({
+    code: 'return (await tools.pi_model({action:"list",provider:"offline-fixture"})).slice(0,40)',
+  });
+  assert(
+    !direct.error && direct.text.includes("Beschikbare modellen"),
+    "Hidden declaration not callable"
+  );
+  session.setActiveToolsByName(admins.filter((n) => n !== "codemode"));
+  assert(!(await call({ action: "list" })).error);
+  session.setActiveToolsByName(admins);
+  console.log(
+    "Admin schemas: 5 direct, 0 with Code Mode; lookup and nested call verified"
+  );
   const sample = 'return "HEAD" + "x".repeat(24000) + "TAIL"';
   const compact = await call({ code: sample });
   assert(!compact.error, compact.text.slice(0, 150));
@@ -342,6 +426,24 @@ try {
   console.log(
     "Workbench: preflight, event-driven first result and remaining task verified"
   );
+  const failedReady = new Promise((resolve) => {
+    onFailed = resolve;
+  });
+  const failed = await start("sleep 1; exit 9");
+  assert.equal(await failedReady, failed);
+  onFailed = undefined;
+  await session.prompt("Read the advisory, normally");
+  assert.equal(
+    advisories.at(-1)?.[0],
+    "Local signals, if relevant: Unread failed jobs: " + failed
+  );
+  assert(
+    !session.messages.some((m) => m.customType === "pi-control:checks"),
+    "Advisory must not linger in session history"
+  );
+  await session.prompt("A subsequent prompt");
+  assert.deepEqual(advisories.at(-1), []);
+  assert((await call({ action: "wait", id: failed })).error);
   const deniedAuto = await call({ action: "auto", command: "printf mkfs" });
   assert(deniedAuto.error, "pi-control guard should block its fixture pattern");
   await start("sleep 1; : > reload-leak");

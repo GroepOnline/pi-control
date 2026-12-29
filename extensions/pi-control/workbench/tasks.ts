@@ -42,6 +42,7 @@ function collect(
   contains?: string
 ) {
   const bytes = Math.min(budget, Math.floor(byteLimit / ids.length));
+  let truncated = false;
   const lines = outcomes.map(({ tail, size }, i) => {
     const id = ids[i];
     const job = jobs.get(id);
@@ -56,18 +57,41 @@ function collect(
             .join("\n")
         )
       : tail;
+    if (size > tail.length || kept.length > bytes) truncated = true;
     const omitted =
       (contains ? "[filtered retained tail]\n" : "") +
       (size > tail.length || kept.length > bytes
         ? `[truncated: ≤${bytes} bytes of ${size}]\n`
         : "");
-    return label + "\n" + omitted + utf8Tail(kept, bytes).toString();
+    // Keep an early compiler/linter failure when a long footer would hide it.
+    const tailBytes = utf8Tail(kept, bytes);
+    if (!contains && outcomes[i].status === "failed" && kept.length > bytes) {
+      const prefix = kept
+        .subarray(0, kept.length - tailBytes.length)
+        .toString();
+      const error = prefix
+        .split("\n")
+        .slice(0, -1)
+        .find((line) => /\b(error|failed|fatal|fail)\b/i.test(line));
+      if (error && Buffer.byteLength(error) + 1 <= bytes / 2) {
+        const lead = error + "\n";
+        return (
+          label +
+          "\n" +
+          omitted +
+          lead +
+          utf8Tail(kept, bytes - Buffer.byteLength(lead)).toString()
+        );
+      }
+    }
+    return label + "\n" + omitted + tailBytes.toString();
   });
-  return answer(
+  const result = answer(
     lines.join("\n"),
     outcomes.some((r) => r.status !== "finished") ||
       ids.some((id) => !jobs.has(id))
   );
+  return truncated ? { ...result, details: { truncated: true } } : result;
 }
 
 const channel = "pi-control:job";
@@ -106,6 +130,15 @@ export function createTaskList(pi: ExtensionAPI) {
     }
     return rows.join("\n") || "No jobs.";
   }
+  const failures = () =>
+    [...jobs]
+      .filter(
+        ([, job]) =>
+          !job.read &&
+          (job.outcome?.status === "failed" ||
+            job.outcome?.status === "timed-out")
+      )
+      .map(([id]) => id);
   function summary() {
     const ready = Array.from(jobs.values()).filter(
       (job) => job.outcome && !job.read
@@ -134,7 +167,9 @@ export function createTaskList(pi: ExtensionAPI) {
     if (counts.pending || counts.ready)
       surface?.set("jobs", {
         label: "tasks",
-        message: `${counts.pending} running · ${counts.ready} ready`,
+        message:
+          `${counts.pending} running · ${counts.ready} ready` +
+          (failures().length ? " · failed" : ""),
       });
     else surface?.clear("jobs");
   }
@@ -147,10 +182,10 @@ export function createTaskList(pi: ExtensionAPI) {
     signal?: AbortSignal,
     contains?: string
   ) {
-    return new Promise<ReturnType<typeof answer> | undefined>((resolve) => {
+    return new Promise<ReturnType<typeof collect> | undefined>((resolve) => {
       let done = false;
       const stop = () => finish(undefined);
-      const finish = (result: ReturnType<typeof answer> | undefined) => {
+      const finish = (result: ReturnType<typeof collect> | undefined) => {
         done = true;
         unsubscribe();
         signal?.removeEventListener("abort", stop);
@@ -244,6 +279,7 @@ export function createTaskList(pi: ExtensionAPI) {
   return {
     summary,
     list,
+    failures,
     cancel,
     startTask,
     receive,

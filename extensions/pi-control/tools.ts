@@ -16,6 +16,7 @@ import type {
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { presentation } from "./workbench/catalog";
 import { statusSurfaceFor } from "./motion";
 
 // Elke compact-run krijgt een eigen owner: een verouderde callback van een
@@ -42,6 +43,7 @@ export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_session — Sessiebeheer ─────────────────────────────────────
   pi.registerTool({
     name: "pi_session",
+    ...presentation("pi_session"),
     label: "Pi Session",
     description:
       "Manage Pi sessions: list or previous (metadata only, no switch), inspect, fork, switch, compact, navigate tree, " +
@@ -371,6 +373,7 @@ export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_model — Modelbeheer ────────────────────────────────────────
   pi.registerTool({
     name: "pi_model",
+    ...presentation("pi_model"),
     label: "Pi Model",
     description:
       "List model metadata (20 per page), switch model, adjust thinking level or inspect provider guidance.",
@@ -530,6 +533,7 @@ export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_tool — Toolbeheer ──────────────────────────────────────────
   pi.registerTool({
     name: "pi_tool",
+    ...presentation("pi_tool"),
     label: "Pi Tool",
     description:
       "Manage Pi's active tools: list all tools with their status, " +
@@ -684,6 +688,7 @@ export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_state — Toestandsbeheer ────────────────────────────────────
   pi.registerTool({
     name: "pi_state",
+    ...presentation("pi_state"),
     label: "Pi State",
     description:
       "Save and restore Pi session state. Can save labels, session names, " +
@@ -858,6 +863,7 @@ export function registerPiTools(pi: ExtensionAPI) {
   // ── pi_verify — Verificatie ────────────────────────────────────────
   pi.registerTool({
     name: "pi_verify",
+    ...presentation("pi_verify"),
     label: "Pi Verify",
     description:
       "Verify Pi's state against expectations: check session properties, " +

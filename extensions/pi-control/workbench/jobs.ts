@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { stripVTControlCharacters } from "node:util";
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
 import type { WorkbenchSettings } from "./settings";
 import { answer, available } from "./native";
 import { documentRequest, previewDocument } from "./documents";
@@ -22,6 +22,58 @@ export function registerJobs(
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const parameters = Type.Object(
+    {
+      action: Type.Union([
+        Type.Literal("auto"),
+        Type.Literal("start"),
+        Type.Literal("wait"),
+        Type.Literal("list"),
+        Type.Literal("cancel"),
+        Type.Literal("fetch"),
+      ]),
+      command: Type.Optional(
+        Type.String({ minLength: 1, description: "auto/start only" })
+      ),
+      url: Type.Optional(
+        Type.String({
+          maxLength: 2048,
+          description: "fetch only, approved public documentation",
+        })
+      ),
+      timeout: Type.Optional(Type.Integer({ minimum: 1, maximum: 600 })),
+      until: Type.Optional(
+        Type.Union([Type.Literal("all"), Type.Literal("any")])
+      ),
+      id: Type.Optional(Type.String()),
+      ids: Type.Optional(
+        Type.Array(Type.String(), {
+          minItems: 1,
+          maxItems: capacity,
+          uniqueItems: true,
+        })
+      ),
+      contains: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 256,
+          description:
+            "wait only: literal line filter on retained tail; never re-executes",
+        })
+      ),
+      tailTokens: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          maximum: 2048,
+          description: "wait: estimated text tokens per job within 8 KiB total",
+        })
+      ),
+      tailBytes: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: byteLimit })
+      ),
+    },
+    { additionalProperties: false }
+  );
   pi.registerTool({
     name: "bash_job",
     label: "Bash jobs",
@@ -30,60 +82,30 @@ export function registerJobs(
       (hosts.length
         ? "fetch requests Markdown via curl for approved HTTPS docs; returns an ID. "
         : "") +
-      "Wait once by id or ordered ids (any failure fails batch); until:any collects the first unread completion without polling. Three jobs, 120s default; reload cancels.",
-    parameters: Type.Object(
-      {
-        action: Type.Union([
-          Type.Literal("auto"),
-          Type.Literal("start"),
-          Type.Literal("wait"),
-          Type.Literal("list"),
-          Type.Literal("cancel"),
-          Type.Literal("fetch"),
-        ]),
-        command: Type.Optional(
-          Type.String({ minLength: 1, description: "auto/start only" })
-        ),
-        url: Type.Optional(
-          Type.String({
-            maxLength: 2048,
-            description: "fetch only, approved public documentation",
-          })
-        ),
-        timeout: Type.Optional(Type.Integer({ minimum: 1, maximum: 600 })),
-        until: Type.Optional(
-          Type.Union([Type.Literal("all"), Type.Literal("any")])
-        ),
-        id: Type.Optional(Type.String()),
-        ids: Type.Optional(
-          Type.Array(Type.String(), {
-            minItems: 1,
-            maxItems: capacity,
-            uniqueItems: true,
-          })
-        ),
-        contains: Type.Optional(
-          Type.String({
-            minLength: 1,
-            maxLength: 256,
-            description:
-              "wait only: literal line filter on retained tail; never re-executes",
-          })
-        ),
-        tailTokens: Type.Optional(
-          Type.Integer({
-            minimum: 1,
-            maximum: 2048,
-            description:
-              "wait: estimated text tokens per job within 8 KiB total",
-          })
-        ),
-        tailBytes: Type.Optional(
-          Type.Integer({ minimum: 1, maximum: byteLimit })
-        ),
-      },
-      { additionalProperties: false }
-    ),
+      'Wait once by id or ordered ids (any failure fails batch), or {"action":"wait","until":"any"} for the first unread job. No polling. Three jobs, 120s default; reload cancels.',
+    parameters,
+    prepareArguments(input) {
+      // Pi validates the returned object before hooks or execution.
+      const args = input as Static<typeof parameters>;
+      if (
+        !settings().repair ||
+        args?.action !== "wait" ||
+        args.id !== undefined ||
+        typeof args.ids !== "string"
+      )
+        return args;
+      const raw: string = String(args.ids).trim();
+      if (raw.length > 256) return args;
+      if (/^bash-[0-9a-f]{12}$/.test(raw)) return { ...args, ids: [raw] };
+      try {
+        const ids = JSON.parse(raw);
+        if (Array.isArray(ids) && ids.every((id) => typeof id === "string"))
+          return { ...args, ids };
+      } catch {
+        /* Keep the native validation error. */
+      }
+      return args;
+    },
     reachesTools(input) {
       return input.action === "auto" ||
         input.action === "start" ||
@@ -120,7 +142,10 @@ export function registerJobs(
           (args.id !== undefined && args.ids) ||
           (!any && args.id === undefined && !args.ids)
         )
-          return answer("Specify id or ids.", true);
+          return answer(
+            'Wait with one id, ids:[…], or until:"any" for the first unread job.',
+            true
+          );
         const requested =
           args.ids ?? (args.id === undefined ? tasks.ids() : [args.id]);
         const ids = requested.map((id) => (cfg.repair ? id.trim() : id));
@@ -128,7 +153,10 @@ export function registerJobs(
           new Set(ids).size !== ids.length ||
           ids.some((id) => !tasks.has(id))
         )
-          return answer("Unknown or duplicate job ID.", true);
+          return answer(
+            'Unknown or duplicate job ID. Use action:"list" for IDs; do not restart jobs.',
+            true
+          );
         return (
           (await tasks.receive(
             ids,
@@ -238,5 +266,5 @@ export function registerJobs(
       return answer(id + ": pending");
     },
   });
-  return { summary: tasks.summary, list: tasks.list };
+  return { summary: tasks.summary, list: tasks.list, failures: tasks.failures };
 }

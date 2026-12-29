@@ -109,7 +109,10 @@ export function registerSearch(pi: ExtensionAPI, focus: boolean) {
           ? text
           : text.slice(0, 7960).replace(/[\uD800-\uDBFF]$/, "") +
             "\n[truncated; narrow path]";
-      return answer(preview, outcome.isError);
+      const result = answer(preview, outcome.isError);
+      return text.length > 8000
+        ? { ...result, details: { truncated: true } }
+        : result;
     },
   });
 }

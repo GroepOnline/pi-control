@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { adminHint } from "./catalog";
 import { stripVTControlCharacters } from "node:util";
 import type { WorkbenchSettings } from "./settings";
 
@@ -38,7 +39,9 @@ export function registerOutput(
     )
       return;
     const tip =
-      "Codemode: use code for JSON tools or raw JS for grammar tools. Check api() first and project only needed fields. Use explicit output budgets for larger results.";
+      (adminHint(options.selectedTools) ??
+        "Codemode: return await api({query:'…'}) first.") +
+      " JSON: JS in code; grammar: raw JS. Return selected fields.";
     if (!options.promptGuidelines.includes(tip))
       options.promptGuidelines.push(tip);
   });

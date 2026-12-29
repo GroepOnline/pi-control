@@ -3,7 +3,7 @@ import { createMockPi, createMockContext } from "./helpers";
 import { registerJobs } from "../workbench/jobs";
 import { workbenchSettings } from "../workbench/settings";
 
-async function setup() {
+async function setup(output = "private output") {
   const handlers = new Set<() => void>();
   const events = {
     on: vi.fn((_key: string, fn: () => void) => {
@@ -25,7 +25,7 @@ async function setup() {
           resolve({
             isError: exit !== 0,
             result: {
-              content: [{ type: "text", text: "private output" }],
+              content: [{ type: "text", text: output }],
               structuredContent: { exit_code: exit },
             },
           });
@@ -59,6 +59,24 @@ async function setup() {
 }
 
 describe("Workbench async jobs", () => {
+  it("supports direct calls without Code Mode, preserving a diagnostic inside a small tail", async () => {
+    const { pi, run, start, finishes, executeTool } = await setup(
+      "x.ts:2 error TS1234\n" + ".".repeat(900) + "END"
+    );
+    const id = await start();
+    finishes[0](1);
+    const prepare = pi._tools[0].prepareArguments;
+    expect(prepare({ action: "wait", ids: id }).ids).toEqual([id]);
+    const wrong = { action: "start", ids: id };
+    expect(prepare(wrong)).toBe(wrong);
+    const result = await run(
+      prepare({ action: "wait", ids: JSON.stringify([id]), tailBytes: 64 })
+    );
+    expect(result.details.truncated).toBe(true);
+    expect(result.content[0].text).toMatch(/TS1234\n\.*END$/);
+    expect(executeTool).toHaveBeenCalledTimes(1);
+  });
+
   it("collects one ready result without polling, replaying or exposing job payloads", async () => {
     const { start, run, events, handlers, finishes, executeTool, ctx } =
       await setup();

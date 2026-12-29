@@ -13,7 +13,11 @@ extensions/pi-control/
   motion/                          clock, tokens, easing, progress, glyphs, status, index
   workbench/
     index.ts                       composition and /workbench discovery
+    panel.ts                       native F6 overlay and quick command search
     settings.ts                    bounded per-session options
+    catalog.ts                     slim tool discovery and missing-name guidance
+    housekeeping.ts                one-shot local checks and agent handoff
+    provider-card.ts               read-only adapter for provider-owned quota views
     context.ts                     /context, cache segments, tool and subagent counters
     usage.ts                       model token meters and per-provider observations
     output.ts                      Code Mode budgets, ANSI and native log compaction
@@ -45,6 +49,16 @@ docs/                              motion.md and images/
 | Execution         | Jobs call native Bash once. Fetch adds URL checks, not another transport. A reviewed notebook runner uses the same job path in an authorized worker; it alone owns the kernel and manifest.                                                                                                                                                                                                        |
 | External adapters | Keep machine policy, skill discovery and usage integration separate. A legacy jobs/context adapter must stand down **before** registration when Workbench is selected. Do not rely on load order.                                                                                                                                                                                                  |
 | Orchestration     | [pi-agent-orchestrator](https://github.com/GroepOnline/pi-agent-orchestrator) owns workers. Workbench counts public lifecycle events only. [pi-missions](https://github.com/GroepOnline/pi-missions) owns durable plans, [pi-wishcraft](https://github.com/GroepOnline/pi-wishcraft) the cockpit, [pi-agent-control-extension](https://github.com/GroepOnline/pi-agent-control-extension) capture. |
+
+## Panel and agent hints
+
+The overlay is a Pi TUI component, not a second terminal or a model call. It uses existing reports, does not submit editor text, and detaches event listeners on close. Pi owns saved sessions and exports. Settings in the panel are session-local.
+
+With Code Mode active, Pi's native loadout projection omits the schemas of five active Pi management tools. The prompt keeps their names and a short lookup example. Without Code Mode the same tools remain direct. Nothing silently activates tools or changes guards.
+
+When a previously warm request on the same model and toolset drops below 10% reuse and more than 1,024 overlapping tokens miss, the next run boundary can process one batch of up to 16 recorded edit/write flags. The `pi-control:housekeeping` event contains counts only. Findings and new unread failures are advisory on the next ordinary turn; no extra prompt, file read, renderer polling, or execution from an event.
+
+Provider quota stays with the provider extension. On rendering Providers, Workbench emits `pi-control:provider-card:request`. A compatible extension can synchronously reply on `pi-control:provider-card` with `{version:1,provider,title,lines}` for the active model. This snapshot is display-only, bounded and sanitized. Responders must not fetch, change auth or emit account identifiers or credentials. Refresh remains an explicit provider command.
 
 ## Task events
 

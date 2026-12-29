@@ -289,6 +289,76 @@ describe("workbench", () => {
     expect(await report("delta")).toContain("/context mark");
   });
 
+  it("hands off one bounded cold-cache check on the next prompt, never triggering a turn", async () => {
+    const { pi, emit, report, events } = await setup();
+    const seen = vi.fn();
+    events.set("pi-control:housekeeping", seen);
+    const turn = () =>
+      emit("before_agent_start", {
+        systemPromptOptions: { selectedTools: ["read"], promptGuidelines: [] },
+      });
+    const message = (cacheRead: number) =>
+      emit("message_end", {
+        message: {
+          role: "assistant",
+          model: "m",
+          provider: "fixture",
+          timestamp: 100,
+          stopReason: "stop",
+          usage: {
+            input: 4000 - cacheRead,
+            output: 20,
+            cacheRead,
+            cacheWrite: 0,
+          },
+        },
+      });
+    const write = (path: string, content: string, isError = false) =>
+      emit("tool_result", {
+        toolName: "write",
+        isError,
+        input: { path, content },
+      });
+    await turn();
+    await message(0);
+    await write("private.json", "{private");
+    await message(0);
+    await emit("agent_end");
+    expect(seen).not.toHaveBeenCalled();
+    await message(3800);
+    await message(0);
+    await write("fixed.json", "{");
+    await write("fixed.json", "{}");
+    await write("denied.json", "{", true);
+    await emit("tool_result", {
+      toolName: "edit",
+      input: {
+        path: "private.ts",
+        edits: [{ newText: "<<<<<<< private\n=======\n>>>>>>> private" }],
+      },
+    });
+    for (let i = 0; i < 2; i++)
+      await emit("tool_execution_end", {
+        toolName: "read",
+        result: { details: { truncation: { truncated: true } }, content: [] },
+      });
+    await message(0);
+    await emit("agent_end");
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(pi.sendUserMessage).not.toHaveBeenCalled();
+    expect(JSON.parse(await report("json")).tools[0].truncated).toBe(2);
+    const request = () => emit("context", { messages: [] });
+    expect((await request()).filter(Boolean)).toHaveLength(0);
+    expect((await turn()).filter(Boolean)).toHaveLength(0);
+    const tip = (await request()).find(Boolean).messages[0];
+    expect(tip.display).toBe(false);
+    expect(tip.content).toMatch(/1 invalid JSON.*1 conflict.*offset/);
+    expect(tip.content).not.toContain("private");
+    expect((await request()).filter(Boolean)).toHaveLength(0);
+    await emit("agent_end");
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
   it("counts failed and nested calls, without adding nested text or storing payloads", async () => {
     const { events, report, emit } = await setup();
     const result = { content: [{ type: "text", text: "sensitive".repeat(4) }] };

@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- Add a native F6 overlay with search, live task metadata, session links, per-session settings and provider-owned quota cards. Keep existing report commands for noninteractive use.
+- Project management schemas out of Code Mode requests, preserve direct calls otherwise, and offer a small recovery hint for missing tool names. Handoff bounded cold-cache checks and unread job failures without launching a model or auto-continuing.
+
 - Add event-driven task status, first-ready waits, preflight checks and provider-neutral token measurement with explicit baselines. Page and filter model discovery without returning provider configuration.
 
 - Consolidate Workbench discovery under `/workbench`, with segmented cache comparisons, compact context and file-tool views, indexed outlines, optional index focus and a single async path for CLI and notebook workflows.

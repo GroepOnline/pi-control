@@ -11,7 +11,7 @@ Start with the active runtime, not the package manifest. Capture only relevant m
 | --------------------------------------------- | ------------------------------------------------------------------ |
 | Sessions, model and tools                     | `pi_session inspect`, `pi_model`, `pi_tool`                        |
 | Named state and assertions                    | `pi_state`, `pi_verify`                                            |
-| Available Workbench capabilities              | `/workbench`, `/focus`, `/context settings`                        |
+| Available Workbench capabilities              | F6 or `/workbench`; explicit arguments remain for reports          |
 | Current pressure vs cumulative usage          | `/context compact`, `summary`, `tokens`, `cache`, `files`, `tools` |
 | Search, edits, concurrent shell work, Jupyter | [Workbench procedures](references/workbench.md)                    |
 
