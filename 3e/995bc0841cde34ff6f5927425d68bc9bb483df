@@ -1,0 +1,24 @@
+extensions/pi-control/workbench/context.ts
+  s_56e0dc998be96a::t_d9f294fa6e937f 72,92-95,100-101,139,145,157,238,248
+ARCHITECTURE.md
+  s_56e0dc998be96a::t_63af42bf684fb5 59
+scripts/workbench.smoke.mjs
+  s_56e0dc998be96a::t_8792d48f6e7634 9,16-17,297-298
+  s_56e0dc998be96a::t_a2fa4127dc19e3 299-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e995bc0841cde34ff6f5927425d68bc9bb483df",
+  "prompts": {},
+  "sessions": {
+    "s_56e0dc998be96a": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2bfdd-66df-720e-a888-7e84020d34fc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
