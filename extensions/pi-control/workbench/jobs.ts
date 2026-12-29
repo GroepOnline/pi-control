@@ -1,126 +1,27 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { randomBytes } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
 import { Type } from "typebox";
 import type { WorkbenchSettings } from "./settings";
 import { answer, available } from "./native";
 import { documentRequest, previewDocument } from "./documents";
-
-const capacity = 3;
-const retention = 16;
-const byteLimit = 8192;
-type Outcome = {
-  status: "finished" | "failed" | "timed-out" | "cancelled";
-  exit?: number;
-  elapsed: number;
-  tail: Buffer;
-  size: number;
-};
-type Job = {
-  start: number;
-  cancel: AbortController;
-  ready: Promise<Outcome>;
-  outcome?: Outcome;
-  read?: boolean;
-};
-
-function utf8Tail(buffer: Buffer, limit: number) {
-  let offset = Math.max(0, buffer.length - limit);
-  while (offset < buffer.length && (buffer[offset] & 192) === 128) offset++;
-  return buffer.subarray(offset);
-}
-
-function describe(id: string, job: Job) {
-  const end = job.outcome;
-  const exit = end?.exit === undefined ? "" : ", exit " + end.exit;
-  const elapsed = end?.elapsed ?? Math.round(performance.now() - job.start);
-  return `${id}: ${end?.status ?? "pending"}${exit}, ${elapsed} ms`;
-}
-
-function collect(
-  jobs: Map<string, Job>,
-  ids: string[],
-  outcomes: Outcome[],
-  budget: number,
-  contains?: string
-) {
-  const bytes = Math.min(budget, Math.floor(byteLimit / ids.length));
-  const lines = outcomes.map(({ tail, size }, i) => {
-    const id = ids[i];
-    const job = jobs.get(id);
-    if (!job) return id + ": expired";
-    job.read = true;
-    const label = describe(id, job);
-    const kept = contains
-      ? Buffer.from(
-          tail
-            .toString()
-            .split("\n")
-            .filter((line) => line.includes(contains))
-            .join("\n")
-        )
-      : tail;
-    const omitted =
-      (contains ? "[filtered retained tail]\n" : "") +
-      (size > tail.length || kept.length > bytes
-        ? `[truncated: ≤${bytes} bytes of ${size}]\n`
-        : "");
-    return label + "\n" + omitted + utf8Tail(kept, bytes).toString();
-  });
-  return answer(
-    lines.join("\n"),
-    outcomes.some((r) => r.status !== "finished") ||
-      ids.some((id) => !jobs.has(id))
-  );
-}
-
-// A cancelled wait must not cancel the underlying process.
-async function receive<T>(promise: Promise<T>, signal?: AbortSignal) {
-  if (!signal) return promise;
-  if (signal.aborted) return;
-  let stop = () => {};
-  const interrupted = new Promise<undefined>((resolve) => {
-    stop = () => {
-      resolve(undefined);
-    };
-    signal.addEventListener("abort", stop, { once: true });
-  });
-  try {
-    return await Promise.race([promise, interrupted]);
-  } finally {
-    signal.removeEventListener("abort", stop);
-  }
-}
+import {
+  createTaskList,
+  capacity,
+  byteLimit,
+  utf8Tail,
+  type Outcome,
+} from "./tasks";
 
 export function registerJobs(
   pi: ExtensionAPI,
   settings: () => WorkbenchSettings
 ) {
-  const jobs = new Map<string, Job>();
+  const tasks = createTaskList(pi);
   const hosts = (process.env.PI_CONTROL_DOC_HOSTS ?? "")
     .toLowerCase()
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const pending = () =>
-    Array.from(jobs.values()).filter((job) => !job.outcome).length;
-  const list = () =>
-    Array.from(jobs, ([id, job]) => describe(id, job)).join("\n") || "No jobs.";
-  pi.on("session_shutdown", () => {
-    for (const job of jobs.values()) if (!job.outcome) job.cancel.abort();
-    jobs.clear();
-  });
-  pi.registerCommand("bash-jobs", {
-    description: "Job status, or cancel <id>",
-    handler: async (args, ctx) => {
-      if (!args.trim()) return ctx.ui.notify(list(), "info");
-      const match = /^cancel\s+(\S+)$/.exec(args.trim());
-      const job = match && jobs.get(match[1]);
-      if (!job) return ctx.ui.notify("Use /bash-jobs [cancel <id>]", "warning");
-      if (!job.outcome) job.cancel.abort();
-      ctx.ui.notify(job.outcome?.status ?? "Cancellation requested", "info");
-    },
-  });
   pi.registerTool({
     name: "bash_job",
     label: "Bash jobs",
@@ -129,8 +30,7 @@ export function registerJobs(
       (hosts.length
         ? "fetch requests Markdown via curl for approved HTTPS docs; returns an ID. "
         : "") +
-      "Work independently, then wait once by id or ordered ids. Any failure fails the batch. " +
-      "List or cancel by ID. Three jobs, 120s default, stopped on reload. For paths only use rg -l.",
+      "Wait once by id or ordered ids (any failure fails batch); until:any collects the first unread completion without polling. Three jobs, 120s default; reload cancels.",
     parameters: Type.Object(
       {
         action: Type.Union([
@@ -151,6 +51,9 @@ export function registerJobs(
           })
         ),
         timeout: Type.Optional(Type.Integer({ minimum: 1, maximum: 600 })),
+        until: Type.Optional(
+          Type.Union([Type.Literal("all"), Type.Literal("any")])
+        ),
         id: Type.Optional(Type.String()),
         ids: Type.Optional(
           Type.Array(Type.String(), {
@@ -194,7 +97,12 @@ export function registerJobs(
       const wait = action === "wait";
       const fetching = action === "fetch";
       if (
-        (!wait && (args.ids || tailTokens || tailBytes || args.contains)) ||
+        (!wait &&
+          (args.until ||
+            args.ids ||
+            tailTokens ||
+            tailBytes ||
+            args.contains)) ||
         (args.timeout !== undefined &&
           !["auto", "start", "fetch"].includes(action)) ||
         (tailTokens && tailBytes) ||
@@ -204,38 +112,37 @@ export function registerJobs(
       ) {
         return answer("Unexpected arguments for " + action, true);
       }
-      if (action === "list") return answer(list());
-      if (action === "cancel") {
-        const job = args.id && jobs.get(args.id);
-        if (!job) return answer("Unknown job ID.", true);
-        if (job.outcome)
-          return answer(
-            describe(args.id!, job),
-            job.outcome.status !== "finished"
-          );
-        job.cancel.abort();
-        return answer("Cancellation requested. Wait once for final status.");
-      }
+      if (action === "list") return answer(tasks.list());
+      if (action === "cancel") return tasks.cancel(args.id);
       if (wait) {
-        if ((args.id !== undefined) === Boolean(args.ids))
+        const any = args.until === "any";
+        if (
+          (args.id !== undefined && args.ids) ||
+          (!any && args.id === undefined && !args.ids)
+        )
           return answer("Specify id or ids.", true);
-        const ids = (args.ids ?? [args.id!]).map((id) =>
-          cfg.repair ? id.trim() : id
-        );
-        if (new Set(ids).size !== ids.length || ids.some((id) => !jobs.has(id)))
+        const requested =
+          args.ids ?? (args.id === undefined ? tasks.ids() : [args.id]);
+        const ids = requested.map((id) => (cfg.repair ? id.trim() : id));
+        if (
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => !tasks.has(id))
+        )
           return answer("Unknown or duplicate job ID.", true);
-        const results = await receive(
-          Promise.all(ids.map((id) => jobs.get(id)!.ready)),
-          signal
-        );
-        if (!results)
-          return answer("Wait interrupted. Jobs remain available.", true);
-        return collect(
-          jobs,
-          ids,
-          results,
-          tailBytes ?? (tailTokens ?? cfg.jobTokens) * 4,
-          args.contains
+        return (
+          (await tasks.receive(
+            ids,
+            any,
+            tailBytes ?? (tailTokens ?? cfg.jobTokens) * 4,
+            signal,
+            args.contains
+          )) ??
+          answer(
+            tasks.closed
+              ? "Session ended."
+              : "Wait interrupted. Jobs remain available.",
+            true
+          )
         );
       }
       const command = fetching
@@ -248,28 +155,16 @@ export function registerJobs(
             : "Missing command.",
           true
         );
-      if (signal?.aborted || !available(pi, ctx, "bash")) {
+      if (tasks.closed || signal?.aborted || !available(pi, ctx, "bash")) {
         return answer("Start cancelled or native Bash unavailable.", true);
       }
-      if (pending() >= capacity)
-        return answer("Three Bash jobs are pending.", true);
-      if (jobs.size >= retention) {
-        const oldest = Array.from(jobs).find(([, job]) => job.read);
-        if (!oldest)
-          return answer(
-            "Collect an existing result before starting more jobs.",
-            true
-          );
-        jobs.delete(oldest[0]);
-      }
-
-      const id = "bash-" + randomBytes(6).toString("hex");
-      const start = performance.now();
-      const cancel = new AbortController();
+      const task = tasks.startTask(fetching ? "fetch" : "bash");
+      if (task.error !== undefined) return answer(task.error, true);
+      const { id, start } = task;
       const timeout = args.timeout ?? 120;
       const deadline = AbortSignal.timeout(timeout * 1000);
       const run = AbortSignal.any(
-        signal ? [cancel.signal, deadline, signal] : [cancel.signal, deadline]
+        signal ? [task.signal, deadline, signal] : [task.signal, deadline]
       );
       function finish(text: string, failed: boolean, exit?: number): Outcome {
         const bytes = Buffer.from(
@@ -289,10 +184,11 @@ export function registerJobs(
           size: bytes.length,
         };
       }
-      const ready = Promise.resolve()
-        .then(() =>
-          ctx.executeTool("bash", { command, timeout }, { signal: run })
-        )
+      void Promise.resolve()
+        .then(() => {
+          run.throwIfAborted();
+          return ctx.executeTool("bash", { command, timeout }, { signal: run });
+        })
         .then(({ isError, result }) => {
           const info = result.structuredContent;
           const exit =
@@ -327,22 +223,20 @@ export function registerJobs(
             exit
           );
         })
-        .catch(() => finish("Bash did not complete.", true));
-      const job: Job = { start, cancel, ready };
-      jobs.set(id, job);
-      void ready.then((value) => {
-        job.outcome = value;
-      });
+        .catch(() => finish("Bash did not complete.", true))
+        .then(task.settle);
       if (action === "auto" && cfg.autoMs) {
         const grace = AbortSignal.timeout(cfg.autoMs);
-        const result = await receive(
-          ready,
+        const result = await tasks.receive(
+          [id],
+          false,
+          cfg.jobTokens * 4,
           signal ? AbortSignal.any([signal, grace]) : grace
         );
-        if (result) return collect(jobs, [id], [result], cfg.jobTokens * 4);
+        if (result) return result;
       }
       return answer(id + ": pending");
     },
   });
-  return () => `${pending()}/${capacity} pending · ${jobs.size} retained`;
+  return { summary: tasks.summary, list: tasks.list };
 }

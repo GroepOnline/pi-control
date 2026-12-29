@@ -404,6 +404,43 @@ describe("pi_model", () => {
     expect(result.details.current).toBeDefined();
   });
 
+  it("filters before paging and omits private model configuration", async () => {
+    const models = Array.from({ length: 1678 }, (_, i) => ({
+      provider: i % 2 ? "zai" : "openai",
+      id: "model-" + i,
+      name: "Fixture",
+      headers: { test: "not-for-the-model" },
+    }));
+    const ctx = createMockContext({
+      model: models[1677],
+      modelRegistry: { getAll: () => models },
+    });
+    const run = (args: object) =>
+      tool.execute(
+        "page",
+        { action: "list", ...args },
+        new AbortController().signal,
+        undefined,
+        ctx
+      );
+    const page = await run({});
+    expect(page.details.models).toHaveLength(20);
+    expect(page.details.nextOffset).toBe(20);
+    expect(page.content[0].text).toContain("zai/model-1677");
+    expect(JSON.stringify(page)).not.toContain("not-for-the-model");
+    const filtered = await run({
+      provider: "zai",
+      modelId: "MODEL-1",
+      offset: 20,
+    });
+    expect(filtered.details.models[0].id).toBe(
+      models.filter(
+        (m) => m.provider === "zai" && m.id.startsWith("model-1")
+      )[20].id
+    );
+    expect((await run({ provider: "none" })).details.nextOffset).toBeNull();
+  });
+
   it("set vereist modelId", async () => {
     const ctx = createMockContext();
     const result = await tool.execute(

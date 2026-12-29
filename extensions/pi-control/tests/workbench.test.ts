@@ -11,6 +11,7 @@ async function setup(config = {}) {
   const pi = createMockPi({
     getSettings: () => ({ workbench: config }),
     events: {
+      emit: (name: string) => events.get(name)?.(),
       on: (name: string, fn: () => void) => {
         events.set(name, fn);
         return () => events.delete(name);
@@ -175,6 +176,117 @@ describe("workbench", () => {
       requests: 3,
       warmPrompt: 0,
     });
+  });
+
+  it("separates provider timing, cost provenance and reasoning, with no request bodies", async () => {
+    const { emit, report } = await setup();
+    const send = (provider: string, stopReason: string, durationMs?: number) =>
+      emit("message_end", {
+        message: {
+          role: "assistant",
+          provider,
+          model: "fixture",
+          timestamp: 100,
+          stopReason,
+          durationMs,
+          content: [{ type: "text", text: "private" }],
+          usage: {
+            input: 4000,
+            output: 100,
+            reasoning: 30,
+            cacheWrite: 0,
+            cacheRead: 1000,
+            cost: { total: 0.03, totalFromProvider: provider === "openai" },
+          },
+        },
+      });
+    await send("openai", "stop", 500);
+    await send("openai", "stop");
+    await send("openai", "error", 100);
+    await send("zai", "stop", 2000);
+    await send("zai", "aborted", 500);
+    await send("zai", "pending", 200);
+    const json = await report("json");
+    expect(json).not.toContain("private");
+    const { providers, assistant } = JSON.parse(json);
+    expect(assistant.requests).toBe(3);
+    expect(providers).toEqual([
+      expect.objectContaining({
+        provider: "openai",
+        requests: 2,
+        errors: 1,
+        output: 200,
+        reasoning: 60,
+        meanDurationMs: 500,
+        outputTokensPerSecond: 200,
+        reportedCost: 0.06,
+        estimatedCost: null,
+      }),
+      expect.objectContaining({
+        provider: "zai",
+        requests: 1,
+        aborted: 1,
+        meanDurationMs: 2000,
+        outputTokensPerSecond: 50,
+        reportedCost: null,
+        estimatedCost: 0.03,
+      }),
+    ]);
+    expect(await report("providers")).toContain("openai/fixture");
+    expect(await report("providers")).toContain("zai/fixture");
+    await emit("session_start");
+    expect(JSON.parse(await report("json")).providers).toEqual([]);
+  });
+
+  it("meters actual requests, not tool text, including partial usage, run and mark boundaries", async () => {
+    const { report, emit } = await setup();
+    const turn = () =>
+      emit("before_agent_start", {
+        systemPromptOptions: { selectedTools: [], promptGuidelines: [] },
+      });
+    const send = (stopReason: string) =>
+      emit("message_end", {
+        message: {
+          role: "assistant",
+          model: "m",
+          provider: "fixture",
+          timestamp: 100,
+          stopReason,
+          usage: {
+            input: 120,
+            cacheRead: 30,
+            cacheWrite: 10,
+            output: 40,
+            reasoning: 20,
+            totalTokens: 200,
+          },
+        },
+      });
+    expect(await report("delta")).toContain("/context mark");
+    await turn();
+    await send("stop");
+    await report("mark");
+    await emit("tool_execution_end", {
+      toolName: "read",
+      result: { content: [{ type: "text", text: "x".repeat(9000) }] },
+    });
+    expect(await report("delta")).toContain("no reported usage");
+    await send("error");
+    await turn();
+    await send("stop");
+    const { usage, assistant } = JSON.parse(await report("json"));
+    expect(usage.session).toMatchObject({
+      total: 600,
+      reasoning: 60,
+      requests: 3,
+    });
+    expect(usage.run.total).toBe(200);
+    expect(usage.segment.total).toBe(400);
+    expect(assistant.requests).toBe(2);
+    expect(await report("delta")).toContain("400 tokens");
+    expect(await report("tokens")).not.toContain("$");
+    await emit("session_start");
+    expect(await report("delta")).toContain("/context mark");
   });
 
   it("counts failed and nested calls, without adding nested text or storing payloads", async () => {

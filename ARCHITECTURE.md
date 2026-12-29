@@ -15,8 +15,10 @@ extensions/pi-control/
     index.ts                       composition and /workbench discovery
     settings.ts                    bounded per-session options
     context.ts                     /context, cache segments, tool and subagent counters
+    usage.ts                       model token meters and per-provider observations
     output.ts                      Code Mode budgets, ANSI and native log compaction
-    jobs.ts                        bash_job and /bash-jobs; one queue for all shell work
+    jobs.ts                        bash_job schema, native execution and output limits
+    tasks.ts                       /bash-jobs, task state, waits and events
     documents.ts                   approved HTTPS request and response checks
     search.ts                      /focus and outline; delegates to ffgrep or grep
     hashline.ts                    optional revision anchors over native read/edit
@@ -43,6 +45,12 @@ docs/                              motion.md and images/
 | Execution         | Jobs call native Bash once. Fetch adds URL checks, not another transport. A reviewed notebook runner uses the same job path in an authorized worker; it alone owns the kernel and manifest.                                                                                                                                                                                                        |
 | External adapters | Keep machine policy, skill discovery and usage integration separate. A legacy jobs/context adapter must stand down **before** registration when Workbench is selected. Do not rely on load order.                                                                                                                                                                                                  |
 | Orchestration     | [pi-agent-orchestrator](https://github.com/GroepOnline/pi-agent-orchestrator) owns workers. Workbench counts public lifecycle events only. [pi-missions](https://github.com/GroepOnline/pi-missions) owns durable plans, [pi-wishcraft](https://github.com/GroepOnline/pi-wishcraft) the cockpit, [pi-agent-control-extension](https://github.com/GroepOnline/pi-agent-control-extension) capture. |
+
+## Task events
+
+The session job map is authoritative. Both `/workbench tasks` and `/bash-jobs` read it. Listeners can observe `pi.events.on("pi-control:job", handler)` and unsubscribe at shutdown. Version 1 sends frozen metadata: phase (`started`, `settled`, first `collected`, or session `cleared`), job ID, kind, status, exit and elapsed time where known, plus pending/ready/retained counts and capacity. No commands, arguments, URLs or output. A job ID is session-local. A cleared job is not evidence that the process exited successfully.
+
+Events wake waiting readers, never supply their results or authorize an action. A cancelled wait unsubscribes; the jobs survive. Explicit cancellation and shutdown abort the native operation. Late completions cannot repopulate cleared state. No polling, conversation injection, auto-continuation or durable queue.
 
 ## Lifecycle and checks
 

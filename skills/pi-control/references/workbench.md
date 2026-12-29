@@ -2,6 +2,8 @@
 
 Use `/workbench` to check available tools and jobs. This lists registrations, not credentials or health. Do not change the active set to make a task pass.
 
+Start with `/workbench check` for inactive prerequisites. Measure a comparable task with `/context mark` and `/context delta`. Compare reported model tokens and result quality, not tool characters. Check `/context providers` for duration, reuse and errors. Do not mix catalog estimates with reported charges.
+
 ## Search before reading
 
 1. Find candidate files with `fffind`, then use `outline` for declarations or headings, or `ffgrep` for a symbol. Scope to a directory or glob. Outline is a heuristic, not a parser.
@@ -17,7 +19,7 @@ Use `/workbench` to check available tools and jobs. This lists registrations, no
 
 ## One asynchronous job path
 
-Use `bash_job` with `{"action":"start","command":"rg -l -F -- 'TODO' src/"}`. Do independent work, then wait once with `{"action":"wait","id":"<returned id>"}`. Use `ids` for an ordered batch of up to three. Check the exit status even if filtering leaves no text. Re-read retained output with `contains` or `tailTokens`; do not rerun a side effect. For a dependent chain inside Code Mode, await its native Bash call instead.
+Use `bash_job` with `{"action":"start","command":"rg -l -F -- 'TODO' src/"}`. Do independent work, then wait once with `{"action":"wait","id":"<returned id>"}`. Use `ids` for an ordered batch of up to three. If the first completion unlocks work, set `until:"any"` to collect one unread job. Continue with the remaining jobs; do not poll. `/workbench tasks ready` shows uncollected results without exposing output. Check the exit status even if filtering leaves no text. Re-read retained output with `contains` or `tailTokens`; do not rerun a side effect. For a dependent chain inside Code Mode, await its native Bash call instead.
 
 ## Jupyter: reuse the existing runner
 

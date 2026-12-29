@@ -144,11 +144,13 @@ session.agent.streamFunction = (_model, context) => {
         : { type: "text", text: "done" },
     ],
     usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
+      // Synthetic accounting fixture, not a savings benchmark.
+      input: 100,
+      output: 20,
+      reasoning: 5,
+      cacheRead: 10,
+      cacheWrite: 2,
+      totalTokens: 132,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
   };
@@ -201,7 +203,11 @@ try {
   await session.prompt("/context compact");
   assert.match(notifications.at(-1), /^Window /);
   await writeFile(join(dir, "probe.ts"), "export function demo() {}\n");
+  await session.prompt("/context mark");
   const outline = await call({ path: "probe.ts" });
+  await session.prompt("/context delta");
+  assert.match(notifications.at(-1), /264 tokens · 2 samples/);
+  assert.match(notifications.at(-1), /Output 40 .*10 reported reasoning/);
   assert(!outline.error, outline.text);
   assert.match(outline.text, /function demo/);
   const pathName = join(dir, "text");
@@ -242,11 +248,7 @@ try {
     code: '// @options: {"max_output_tokens":10000}\n' + sample,
   });
   assert(!explicit.error && explicit.text.includes("x".repeat(24000)));
-  console.log(
-    "Code Mode estimated tokens (explicit vs workbench)",
-    Math.ceil(explicit.text.length / 4),
-    Math.ceil(compact.text.length / 4)
-  );
+  assert(compact.text.length < explicit.text.length);
   const fast = await call({
     action: "auto",
     command: "printf '\\033[31mred\\033[0m'; exit 3",
@@ -315,6 +317,31 @@ try {
       "Notebook scaffold, schema and rejected digest verified through bash_job"
     );
   }
+  await session.prompt("/workbench check");
+  assert.match(notifications.at(-1), /No active-tool conflicts/);
+  const a = await start("sleep 2; printf delayed");
+  const b = await start("printf first; exit 6");
+  const early = await call({ action: "wait", ids: [a, b], until: "any" });
+  assert(
+    early.error &&
+      early.text.startsWith(b + ": failed") &&
+      early.text.includes("first"),
+    early.text
+  );
+  await session.prompt("/workbench tasks json");
+  const tasks = JSON.parse(notifications.at(-1));
+  assert.equal(tasks.find((t) => t.id === b).collected, true);
+  assert(!notifications.at(-1).includes("printf"));
+  const remaining = await call({ action: "wait", until: "any" });
+  assert(
+    !remaining.error &&
+      remaining.text.startsWith(a + ": finished") &&
+      remaining.text.includes("delayed"),
+    remaining.text
+  );
+  console.log(
+    "Workbench: preflight, event-driven first result and remaining task verified"
+  );
   const deniedAuto = await call({ action: "auto", command: "printf mkfs" });
   assert(deniedAuto.error, "pi-control guard should block its fixture pattern");
   await start("sleep 1; : > reload-leak");

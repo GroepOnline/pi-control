@@ -373,29 +373,21 @@ export function registerPiTools(pi: ExtensionAPI) {
     name: "pi_model",
     label: "Pi Model",
     description:
-      "Manage Pi's model and provider configuration: list available models, " +
-      "switch models, change thinking level, and view registered providers. " +
-      "Pi model configuratie — lijst modellen, wissel model, pas thinking level aan. " +
-      "stuur je Pi's model configuratie.",
+      "List model metadata (20 per page), switch model, adjust thinking level or inspect provider guidance.",
     promptSnippet: "List models, switch models, or change thinking level in Pi",
     promptGuidelines: [
-      "Use pi_model list to discover available models before switching.",
-      "Use pi_model set to change the active model.",
-      "Use pi_model thinking to adjust the thinking level for reasoning models.",
-      "Use pi_model providers to see configured providers.",
+      "Use pi_model list with provider or modelId filters before switching.",
     ],
     parameters: Type.Object({
       action: StringEnum(["list", "set", "thinking", "providers"] as const),
+      offset: pageOffset,
       modelId: Type.Optional(
         Type.String({
-          description:
-            "Model ID for set action (e.g. 'claude-sonnet-4-20250514')",
+          description: "Exact ID for set; substring of ID or name for list",
         })
       ),
       provider: Type.Optional(
-        Type.String({
-          description: "Provider name for set action (e.g. 'anthropic')",
-        })
+        Type.String({ description: "Exact provider for set or list" })
       ),
       level: Type.Optional(
         StringEnum([
@@ -412,22 +404,48 @@ export function registerPiTools(pi: ExtensionAPI) {
       try {
         switch (params.action) {
           case "list": {
-            const allModels = ctx.modelRegistry.getAll();
-            const currentModel = ctx.model;
-            const lines = allModels.map((m) => {
-              const isCurrent =
-                m.id === currentModel?.id &&
-                m.provider === currentModel?.provider;
-              return `${isCurrent ? "→ " : "  "}${m.provider}/${m.id}${m.name ? ` (${m.name})` : ""}`;
+            const query = params.modelId?.trim().toLowerCase();
+            const matches = ctx.modelRegistry
+              .getAll()
+              .filter(
+                (m) =>
+                  (!params.provider || m.provider === params.provider) &&
+                  (!query ||
+                    m.id.toLowerCase().includes(query) ||
+                    m.name?.toLowerCase().includes(query))
+              );
+            const offset = params.offset ?? 0;
+            const end = offset + PAGE_SIZE;
+            const nextOffset = end < matches.length ? end : null;
+            const models = matches
+              .slice(offset, end)
+              .map(({ provider, id, name }) => ({ provider, id, name }));
+            const current = ctx.model && {
+              provider: ctx.model.provider,
+              id: ctx.model.id,
+              name: ctx.model.name,
+            };
+            const lines = models.map((m) => {
+              const active =
+                m.id === current?.id && m.provider === current?.provider;
+              return `${active ? "→ " : "  "}${m.provider}/${m.id}${m.name && m.name !== m.id ? " (" + m.name + ")" : ""}`;
             });
+            if (
+              current &&
+              !models.some(
+                (m) => m.id === current.id && m.provider === current.provider
+              )
+            )
+              lines.unshift(`Actief: ${current.provider}/${current.id}`);
+            if (nextOffset !== null) lines.push(`Verder: offset=${nextOffset}`);
             return {
               content: [
                 {
                   type: "text" as const,
-                  text: `**Beschikbare modellen (${allModels.length}):**\n${lines.join("\n")}`,
+                  text: `**Beschikbare modellen (${matches.length}):**\n${lines.join("\n")}`,
                 },
               ],
-              details: { models: allModels, current: currentModel },
+              details: { models, current, nextOffset, total: matches.length },
             };
           }
 

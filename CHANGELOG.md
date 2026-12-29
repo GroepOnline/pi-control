@@ -2,6 +2,8 @@
 
 ## 0.2.0
 
+- Add event-driven task status, first-ready waits, preflight checks and provider-neutral token measurement with explicit baselines. Page and filter model discovery without returning provider configuration.
+
 - Consolidate Workbench discovery under `/workbench`, with segmented cache comparisons, compact context and file-tool views, indexed outlines, optional index focus and a single async path for CLI and notebook workflows.
 - Preserve UTF-8 boundaries when filtering job tails. Limit Code Mode fence repair to a single complete block.
 

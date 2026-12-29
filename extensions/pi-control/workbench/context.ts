@@ -2,6 +2,7 @@ import type {
   ExtensionAPI,
   ContextUsage,
 } from "@earendil-works/pi-coding-agent";
+import { usageMeter, usageLine } from "./usage";
 import { brailleBar } from "../motion/glyphs";
 import type { WorkbenchSettings } from "./settings";
 
@@ -62,12 +63,19 @@ function pressure(usage: ContextUsage | undefined) {
 
 export function registerContext(
   pi: ExtensionAPI,
-  settings: () => WorkbenchSettings
+  settings: () => WorkbenchSettings,
+  jobs: () => {
+    pending: number;
+    ready: number;
+    retained: number;
+    capacity: number;
+  }
 ) {
   let toolset: string | undefined;
   let warned = 0;
   let notified = false;
   let stats = totals();
+  let meter = usageMeter();
   let previous:
     | { prompt: number; model: string; time: number; hasCache: boolean }
     | undefined;
@@ -88,6 +96,7 @@ export function registerContext(
     notified = false;
     previous = undefined;
     stats = totals();
+    meter = usageMeter();
     toolset = undefined;
     agents.started = 0;
     agents.completed = 0;
@@ -110,21 +119,10 @@ export function registerContext(
     stats.compacted++;
   });
   pi.on("message_end", ({ message: m }) => {
-    if (
-      m.role !== "assistant" ||
-      m.stopReason === "error" ||
-      m.stopReason === "aborted"
-    )
-      return;
+    if (m.role !== "assistant") return;
+    const prompt = meter.record(m);
+    if (!prompt) return;
     const { input, output, cacheRead, cacheWrite } = m.usage;
-    const prompt = input + cacheRead + cacheWrite;
-    if (
-      prompt <= 0 ||
-      ![input, output, cacheRead, cacheWrite].every(
-        (n) => Number.isSafeInteger(n) && n >= 0
-      )
-    )
-      return;
     stats.input += input;
     stats.output += output;
     stats.read += cacheRead;
@@ -159,9 +157,53 @@ export function registerContext(
 
   pi.registerCommand("context", {
     description:
-      "Window, token use, cache and tool errors since start. /context [compact|summary|tokens|files|tools|cache|find <name>|settings|json]",
+      "Window, token use, cache and tool errors since start. /context [compact|summary|tokens|mark|delta|providers|files|tools|cache|find <name>|settings|json]",
     handler: async (args, ctx) => {
       const view = args.trim();
+      if (view === "mark") {
+        meter.mark();
+        return ctx.ui.notify(
+          "Token baseline set. Use /context delta after the work.",
+          "info"
+        );
+      }
+      const measured = meter.snapshot();
+      if (view === "delta")
+        return ctx.ui.notify(
+          measured.segment
+            ? usageLine("Since mark", measured.segment)
+            : "Use /context mark before measuring.",
+          "info"
+        );
+      if (view === "tokens")
+        return ctx.ui.notify(
+          [
+            usageLine("Session", measured.session),
+            usageLine("Latest run", measured.run),
+          ].join("\n\n"),
+          "info"
+        );
+      if (view === "providers") {
+        const rows = meter.rows();
+        const lines = rows.slice(-10).map((row) => {
+          const prompt = row.input + row.read + row.write;
+          const speed =
+            row.outputTokensPerSecond === null
+              ? "unknown"
+              : row.outputTokensPerSecond + " output tok/s";
+          return [
+            usageLine(row.provider + "/" + row.model, row),
+            `Cache ${percent(row.read, prompt)} · ${row.errors} errors · ${row.aborted} aborted`,
+            `Mean ${row.meanDurationMs === null ? "unknown" : row.meanDurationMs + " ms"} · ${speed} (${row.timedRequests} timed)`,
+          ].join("\n");
+        });
+        if (rows.length > 10)
+          lines.push("Showing 10 providers/models. See /context json for all.");
+        return ctx.ui.notify(
+          lines.join("\n\n") || "No provider samples.",
+          "info"
+        );
+      }
       if (view === "settings")
         return ctx.ui.notify(
           "workbench: " + JSON.stringify(settings()),
@@ -216,6 +258,9 @@ export function registerContext(
           JSON.stringify({
             window: usage,
             assistant: stats,
+            usage: measured,
+            providers: meter.rows(),
+            jobs: jobs(),
             agents,
             tools: rows,
           }),
@@ -258,7 +303,6 @@ export function registerContext(
           `Subagents · ${agents.started} started · ${agents.completed} completed · ${agents.failed} failed/stopped · ${agents.compacted} compactions`
         );
       }
-      if (view === "tokens") return ctx.ui.notify(lines.join("\n"), "info");
       rows.sort((a, b) => b.errors - a.errors || b.tokens - a.tokens);
       lines.push(
         `${view === "files" ? "File tools" : "Tools"} · ${total.calls} calls · ${total.errors} errors · ~${total.tokens} result tokens (outer text only)`
@@ -284,6 +328,7 @@ export function registerContext(
   });
 
   pi.on("before_agent_start", (event, ctx) => {
+    meter.startRun();
     const next = JSON.stringify(event.systemPromptOptions.selectedTools);
     if (toolset !== undefined && toolset !== next) resetComparison();
     toolset = next;

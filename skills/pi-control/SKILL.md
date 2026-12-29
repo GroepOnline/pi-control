@@ -60,12 +60,12 @@ Systematic QA test of Pi functionality. Walk the steps and report PASS/FAIL with
 
 ### `pi_model` — control model and thinking
 
-| Action      | Description                |
-| ----------- | -------------------------- |
-| `list`      | List available models.     |
-| `providers` | Show registered providers. |
-| `set`       | Switch the active model.   |
-| `thinking`  | Change the thinking level. |
+| Action      | Description                                                                   |
+| ----------- | ----------------------------------------------------------------------------- |
+| `list`      | Filter by exact provider and modelId substring before paging (20 per offset). |
+| `providers` | Show registered providers.                                                    |
+| `set`       | Switch the active model.                                                      |
+| `thinking`  | Change the thinking level.                                                    |
 
 ### `pi_tool` — gate the active toolset
 
