@@ -1,0 +1,25 @@
+extensions/pi-control/tests/guardrails.test.ts
+  s_56e0dc998be96a::t_bddec711703b25 6-8,322-339,342-352
+  s_56e0dc998be96a::t_89f043e72be8c5 353-362,364
+extensions/pi-control/guardrails.ts
+  s_56e0dc998be96a::t_0dbe1ed0593109 11,307-325
+  s_56e0dc998be96a::t_b3553bb75ec865 326
+CHANGELOG.md
+  s_56e0dc998be96a::t_1ecec6032d9555 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d0e6bee4ed5342a646c41dacf0acb1a6e13ef1d8",
+  "prompts": {},
+  "sessions": {
+    "s_56e0dc998be96a": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2bfdd-66df-720e-a888-7e84020d34fc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
