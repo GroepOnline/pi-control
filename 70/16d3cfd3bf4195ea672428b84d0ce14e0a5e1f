@@ -1,0 +1,70 @@
+skills/pi-control/SKILL.md
+  s_56e0dc998be96a::t_f0f970b036b533 65
+  s_56e0dc998be96a::t_48fa74db0def6f 63-64,66-68
+extensions/pi-control/tests/workbench-jobs.test.ts
+  s_56e0dc998be96a::t_1dbc953b187736 1-82
+  s_56e0dc998be96a::t_87b1e2ac1c9967 83-136
+extensions/pi-control/workbench/usage.ts
+  s_56e0dc998be96a::t_174e9b35ef1683 1-22,26-46,48,53-62,71-111,113-140,142-143,145-146
+  s_56e0dc998be96a::t_022ced82e4af0d 23-25,49-52,63-64,66-70
+  s_56e0dc998be96a::t_f2ea957c495e21 141,144
+  s_56e0dc998be96a::t_cb5e6dc5c2118b 47
+  s_56e0dc998be96a::t_6c06bfba0be869 65
+  s_56e0dc998be96a::t_9435226838bb2d 112
+extensions/pi-control/tests/tools.test.ts
+  s_56e0dc998be96a::t_41a2923a27dc63 407-420,432
+  s_56e0dc998be96a::t_73ea4882947623 421-431,433-443
+extensions/pi-control/workbench/context.ts
+  s_56e0dc998be96a::t_59d503a78b7bd2 5,66-72,78,99,122-124,160,163-172
+  s_56e0dc998be96a::t_d364daf76ca8a5 173-206,261-263,331
+extensions/pi-control/tests/workbench.test.ts
+  s_56e0dc998be96a::t_698fd3d14de1cf 205,207-233,251,253,285
+  s_56e0dc998be96a::t_11a0f4ec96cd63 14,181-204
+  s_56e0dc998be96a::t_bfb51e491e3278 206,234-250,252,254-284,286-291
+extensions/pi-control/tools.ts
+  s_56e0dc998be96a::t_fad84e6a79ea0e 408-413
+  s_56e0dc998be96a::t_9d17603a703b4a 376,379,383,386,390,407,414-431,433-440,445,448
+CHANGELOG.md
+  s_56e0dc998be96a::t_cfa95070355475 5-6
+extensions/pi-control/workbench/index.ts
+  s_56e0dc998be96a::t_90bce89f53b070 49-50
+  s_56e0dc998be96a::t_876df83eb6d995 17-18,24-30,35-48,54-55
+  s_56e0dc998be96a::t_cb532952817a92 51-53,56-61,67-71,75-83
+extensions/pi-control/workbench/jobs.ts
+  s_56e0dc998be96a::t_12c01ce985a89a 100-101
+  s_56e0dc998be96a::t_64a1c6eb20c8b6 116,120-121,124-129,132-135
+  s_56e0dc998be96a::t_210faa1afb0939 7-13,119,122,130,227
+  s_56e0dc998be96a::t_49280c3a645029 19,33,54-56,102-105,115,118,136-145,158,161-163,167,187-191,226,230-233,236,241
+scripts/workbench.smoke.mjs
+  s_56e0dc998be96a::t_303fa499aacdd9 147-153,206,208-210,251
+  s_56e0dc998be96a::t_75525324437f49 320-332
+  s_56e0dc998be96a::t_aa3915e022e968 333-344
+README.md
+  s_56e0dc998be96a::t_ef6f64042d6115 39-41,46
+extensions/pi-control/workbench/tasks.ts
+  s_56e0dc998be96a::t_b3d02cfffd442f 1-198,202-221,223-249,251-252
+  s_56e0dc998be96a::t_9e0daa7f2a4c86 199-201
+  s_56e0dc998be96a::t_dfc2b115b50d86 222,250,253-256
+skills/pi-control/references/workbench.md
+  s_56e0dc998be96a::t_9dde43b29f1b4b 5-6,22
+ARCHITECTURE.md
+  s_56e0dc998be96a::t_350f9a139ae1c8 18,49-53
+  s_56e0dc998be96a::t_0395276b561b70 20-21
+  s_56e0dc998be96a::t_1240ea03475682 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7016d3cfd3bf4195ea672428b84d0ce14e0a5e1f",
+  "prompts": {},
+  "sessions": {
+    "s_56e0dc998be96a": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2bfdd-66df-720e-a888-7e84020d34fc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
