@@ -119,6 +119,35 @@ describe("Workbench async jobs", () => {
     );
     expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
   });
+  it("skips evicted collected jobs only when waiting for the first unread job", async () => {
+    const { start, run, finishes, handlers } = await setup();
+    const collected = [];
+    for (let i = 0; i < 15; i++) {
+      const id = await start();
+      finishes.at(-1)!(0);
+      expect((await run({ action: "wait", id })).content[0].text).toContain(
+        id + ": finished"
+      );
+      collected.push(id);
+    }
+    const pending = await start();
+    const settlePending = finishes.at(-1)!;
+    const ids = [collected[0], pending];
+    const first = run({ action: "wait", until: "any", ids });
+    const batch = run({ action: "wait", ids });
+
+    await start();
+    expect(await batch).toMatchObject({
+      isError: true,
+      content: [{ text: "Job expired." }],
+    });
+    expect(handlers.size).toBe(1);
+
+    settlePending(0);
+    expect((await first).content[0].text).toContain(pending + ": finished");
+    expect(handlers.size).toBe(0);
+  });
+
   it("interrupts waits, not jobs, and releases subscriptions at shutdown", async () => {
     const { start, run, pi, ctx, handlers, finishes, events } = await setup();
     const id = await start();

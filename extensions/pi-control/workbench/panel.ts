@@ -70,7 +70,13 @@ export function registerPanel(
         };
         const close = () => done();
         active = { close, refresh };
-        const off = pi.events.on("pi-control:job", refresh);
+        const subscriptions = [
+          "pi-control:job",
+          "subagents:started",
+          "subagents:completed",
+          "subagents:failed",
+          "subagents:compacted",
+        ].map((event) => pi.events.on(event, refresh));
 
         function find() {
           const activeTools = new Set(pi.getActiveTools());
@@ -193,7 +199,7 @@ export function registerPanel(
         return {
           handleInput,
           dispose() {
-            off();
+            for (const unsubscribe of subscriptions) unsubscribe();
             active = undefined;
           },
           invalidate() {

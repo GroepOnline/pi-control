@@ -194,9 +194,12 @@ export function createTaskList(pi: ExtensionAPI) {
       const check = () => {
         if (done) return;
         if (closed || signal?.aborted) return stop();
-        if (ids.some((id) => !jobs.has(id)))
+        if (!any && ids.some((id) => !jobs.has(id)))
           return finish(answer("Job expired.", true));
-        const candidates = any ? ids.filter((id) => !jobs.get(id)!.read) : ids;
+        // Retention only evicts collected jobs, which first-ready waits ignore.
+        const candidates = any
+          ? ids.filter((id) => jobs.has(id) && !jobs.get(id)!.read)
+          : ids;
         if (!candidates.length)
           return finish(answer("No uncollected jobs.", true));
         const selected = any

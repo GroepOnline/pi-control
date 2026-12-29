@@ -6,7 +6,7 @@ import { registerWorkbench } from "../workbench";
 async function setup() {
   let panel: any;
   const render = vi.fn();
-  const events = new Map<string, () => void>();
+  const events = new Map<string, Set<() => void>>();
   const pi = createMockPi({
     getSettings: () => ({}),
     getCommands: () => [
@@ -16,8 +16,13 @@ async function setup() {
     events: {
       emit: vi.fn(),
       on: (name: string, fn: () => void) => {
-        events.set(name, fn);
-        return () => events.delete(name);
+        const listeners = events.get(name) ?? new Set();
+        events.set(name, listeners);
+        listeners.add(fn);
+        return () => {
+          listeners.delete(fn);
+          if (!listeners.size) events.delete(name);
+        };
       },
     },
   });
@@ -96,13 +101,41 @@ describe("Workbench overlay", () => {
     });
     expect(t.lines().join(" ")).toContain("Since mark · 100 tokens");
     t.render.mockClear();
-    t.events.get("pi-control:job")!();
+    for (const listener of t.events.get("pi-control:job")!) listener();
     expect(t.render).toHaveBeenCalled();
     t.hit("\x1b");
     await Promise.all([closed, second]);
     expect(t.events.has("pi-control:job")).toBe(false);
     expect(t.notify).not.toHaveBeenCalled();
     expect(t.setEditorText).not.toHaveBeenCalled();
+  });
+
+  it("refreshes cached Tools reports on subagent events and detaches on close", async () => {
+    const t = await setup();
+    const closed = t.open();
+    t.hit("/", ..."tools", "\r");
+    expect(t.lines(110).join(" ")).not.toContain("Subagents");
+    const counters = [
+      ["started", "1 started"],
+      ["completed", "1 completed"],
+      ["failed", "1 failed/stopped"],
+      ["compacted", "1 compactions"],
+    ];
+    for (const [event, count] of counters) {
+      t.render.mockClear();
+      for (const listener of t.events.get("subagents:" + event) ?? [])
+        listener();
+      expect(t.render).toHaveBeenCalledOnce();
+      expect(t.lines(110).join(" ")).toContain(count);
+    }
+
+    t.hit("\x1b");
+    await closed;
+    t.render.mockClear();
+    for (const [event] of counters)
+      for (const listener of t.events.get("subagents:" + event) ?? [])
+        listener();
+    expect(t.render).not.toHaveBeenCalled();
   });
 
   it("finds registered workflows, only stages a command in an empty editor", async () => {
