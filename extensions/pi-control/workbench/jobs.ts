@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { stripVTControlCharacters } from "node:util";
 import { Type } from "typebox";
 import type { WorkbenchSettings } from "./settings";
+import { answer, available } from "./native";
+import { documentRequest, previewDocument } from "./documents";
 
 const capacity = 3;
 const retention = 16;
@@ -22,12 +24,10 @@ type Job = {
   read?: boolean;
 };
 
-function answer(text: string, isError = false) {
-  return {
-    content: [{ type: "text" as const, text }],
-    isError,
-    details: undefined,
-  };
+function utf8Tail(buffer: Buffer, limit: number) {
+  let offset = Math.max(0, buffer.length - limit);
+  while (offset < buffer.length && (buffer[offset] & 192) === 128) offset++;
+  return buffer.subarray(offset);
 }
 
 function describe(id: string, job: Job) {
@@ -60,14 +60,12 @@ function collect(
             .join("\n")
         )
       : tail;
-    let offset = Math.max(0, kept.length - bytes);
-    while (offset < kept.length && (kept[offset] & 192) === 128) offset++;
     const omitted =
       (contains ? "[filtered retained tail]\n" : "") +
       (size > tail.length || kept.length > bytes
         ? `[truncated: ≤${bytes} bytes of ${size}]\n`
         : "");
-    return label + "\n" + omitted + kept.toString("utf8", offset);
+    return label + "\n" + omitted + utf8Tail(kept, bytes).toString();
   });
   return answer(
     lines.join("\n"),
@@ -82,7 +80,9 @@ async function receive<T>(promise: Promise<T>, signal?: AbortSignal) {
   if (signal.aborted) return;
   let stop = () => {};
   const interrupted = new Promise<undefined>((resolve) => {
-    stop = () => resolve(undefined);
+    stop = () => {
+      resolve(undefined);
+    };
     signal.addEventListener("abort", stop, { once: true });
   });
   try {
@@ -90,47 +90,6 @@ async function receive<T>(promise: Promise<T>, signal?: AbortSignal) {
   } finally {
     signal.removeEventListener("abort", stop);
   }
-}
-
-// An operator-owned allowlist, not a setting a project can expand.
-export function documentRequest(url: string, hosts: string[]) {
-  if (!URL.canParse(url)) return;
-  const target = new URL(url);
-  if (
-    target.protocol !== "https:" ||
-    target.port ||
-    target.username ||
-    target.password ||
-    !hosts.includes(target.hostname) ||
-    !/^[a-z0-9.-]+$/.test(target.hostname) ||
-    /['\\\s\x00-\x1f]/.test(url + target.href)
-  )
-    return;
-  return (
-    "curl -q -gfsS --proto '=https' --max-time 20 --max-filesize 1048576 " +
-    "-H 'Accept: text/markdown, text/plain;q=0.9' -w '\\n%{http_code} %{content_type}' -- '" +
-    target.href +
-    "'"
-  );
-}
-
-export function previewDocument(response: string, limit: number) {
-  const text = response.trimEnd();
-  const end = text.lastIndexOf("\n");
-  if (
-    end < 0 ||
-    !/^2\d\d text\/(markdown|plain)(?:;|$)/i.test(text.slice(end + 1))
-  )
-    return;
-  const body = text.slice(0, end);
-  if (/^\s*<(?:!doctype html|html)\b/i.test(body)) return;
-  if (body.length <= limit) return body;
-  const cut = Math.floor(limit / 2);
-  return (
-    body.slice(0, cut).replace(/[\uD800-\uDBFF]$/, "") +
-    "\n[… document truncated …]\n" +
-    body.slice(-cut).replace(/^[\uDC00-\uDFFF]/, "")
-  );
 }
 
 export function registerJobs(
@@ -143,6 +102,8 @@ export function registerJobs(
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const pending = () =>
+    Array.from(jobs.values()).filter((job) => !job.outcome).length;
   const list = () =>
     Array.from(jobs, ([id, job]) => describe(id, job)).join("\n") || "No jobs.";
   pi.on("session_shutdown", () => {
@@ -234,6 +195,8 @@ export function registerJobs(
       const fetching = action === "fetch";
       if (
         (!wait && (args.ids || tailTokens || tailBytes || args.contains)) ||
+        (args.timeout !== undefined &&
+          !["auto", "start", "fetch"].includes(action)) ||
         (tailTokens && tailBytes) ||
         (args.id !== undefined && !wait && action !== "cancel") ||
         (args.url !== undefined && !fetching) ||
@@ -285,17 +248,10 @@ export function registerJobs(
             : "Missing command.",
           true
         );
-      if (
-        signal?.aborted ||
-        !pi.getActiveTools().includes("bash") ||
-        !ctx.tools.some((t) => t.name === "bash")
-      ) {
+      if (signal?.aborted || !available(pi, ctx, "bash")) {
         return answer("Start cancelled or native Bash unavailable.", true);
       }
-      if (
-        Array.from(jobs.values()).filter((job) => !job.outcome).length >=
-        capacity
-      )
+      if (pending() >= capacity)
         return answer("Three Bash jobs are pending.", true);
       if (jobs.size >= retention) {
         const oldest = Array.from(jobs).find(([, job]) => job.read);
@@ -329,7 +285,7 @@ export function registerJobs(
               : "finished",
           elapsed: Math.round(performance.now() - start),
           exit,
-          tail: Buffer.from(bytes.subarray(-byteLimit)),
+          tail: Buffer.from(utf8Tail(bytes, byteLimit)),
           size: bytes.length,
         };
       }
@@ -388,4 +344,5 @@ export function registerJobs(
       return answer(id + ": pending");
     },
   });
+  return () => `${pending()}/${capacity} pending · ${jobs.size} retained`;
 }

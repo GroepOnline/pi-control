@@ -1,50 +1,59 @@
-# Architecture
+# Pi Control: package map
 
-`pi-control` is a thin, in-process Pi extension. It runs no daemon, hosts no control plane, and keeps no second copy of Pi's state — every read and write goes through the live Pi host.
+One extension factory, one packaged skill. No separate daemon, model client, index, kernel or telemetry store. Pi owns sessions, permissions, native execution and compaction.
 
 ```text
-Pi host
-  └─ extensions/pi-control/index.ts
-       ├─ commands/        operator slash workflows (/pi-demo, /pi-verify, /pi-qa)
-       ├─ tools.ts         five structured agent tools
-       ├─ guardrails.ts    lifecycle + tool-call safety hooks
-       ├─ motion/          one clock, design tokens, sub-cell glyphs, status surface
-       └─ Pi context APIs  sessions, model, tools, state
-skills/pi-control/SKILL.md  packaged operating guidance
+package.json                       public npm manifest, Pi resources, packed allowlist
+package-lock.json                  host SDK and packaging checks
+extensions/pi-control/
+  index.ts                         base registration; workbench is opt-in
+  tools.ts                         pi_session, pi_model, pi_tool, pi_state, pi_verify
+  guardrails.ts                    approvals, session lifecycle, turn status
+  commands/                        pi-demo, pi-verify, pi-qa
+  motion/                          clock, tokens, easing, progress, glyphs, status, index
+  workbench/
+    index.ts                       composition and /workbench discovery
+    settings.ts                    bounded per-session options
+    context.ts                     /context, cache segments, tool and subagent counters
+    output.ts                      Code Mode budgets, ANSI and native log compaction
+    jobs.ts                        bash_job and /bash-jobs; one queue for all shell work
+    documents.ts                   approved HTTPS request and response checks
+    search.ts                      /focus and outline; delegates to ffgrep or grep
+    hashline.ts                    optional revision anchors over native read/edit
+    native.ts                      shared active + callable check and text replies
+  package{,-lock}.json             private Vitest project, not a second release
+  vitest.config.ts, tests/         unit, integration, lifecycle, motion and E2E fixtures
+skills/pi-control/
+  SKILL.md                         task routing and runtime contract
+  references/workbench.md          bounded CLI search and notebook job recipes
+scripts/
+  workbench.smoke.mjs              isolated Pi SDK, synthetic stream, real tools
+  *contract*                       package traversal and workflow regression checks
+docs/                              motion.md and images/
+.github/workflows/publish-npm.yml  package gate and release
 ```
 
-## Module ownership
+## One owner per operation
 
-| Module              | Owns                                                                          | Never does                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `index.ts`          | Extension bootstrap; registers commands, tools, guardrails                    | Holds no state of its own                                                                              |
-| `tools.ts`          | `pi_session`, `pi_model`, `pi_tool`, `pi_state`, `pi_verify`                  | Bypasses Pi's own session/model/tool APIs                                                              |
-| `guardrails.ts`     | Denies destructive shell patterns and gates unsafe mutations before execution | Intercepts anything outside control/shell patterns                                                     |
-| `motion/`           | The one frame clock, motion tokens, pure easing and sub-cell glyph rendering  | Owns no product state, runs no business logic, writes only the status surface via the injected UI host |
-| `commands/`         | Operator workflows that compose the tools                                     | Introduces separate state or side effects                                                              |
-| `skills/pi-control` | The capture → change → verify → report discipline for agents                  | Loads tools itself; Pi does that from the manifest                                                     |
+| Input             | Owner and boundary                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Context           | Pi supplies the current window. Workbench keeps session totals, not session text. The compact meter uses the same [motion glyphs](docs/motion.md) as status. [Context-UI](https://github.com/GroepOnline/Context-UI) informed the views; do not register another `/context`.                                                                                                                       |
+| Provider usage    | Workbench compares successful requests within a stable provider/model/tool segment. [pi-zai](https://github.com/GroepOnline/pi-zai) owns GLM endpoints, plan-specific billing, payload checks and its own history. No provider dependency, endpoint probe or extra persistence here.                                                                                                               |
+| Search            | [pi-tools](https://github.com/GroepOnline/pi-tools) owns the FFF index. Outline asks one active, callable backend and propagates denials. [pi-cli-search-tools](https://github.com/GroepOnline/pi-cli-search-tools) is optional guidance, not an engine.                                                                                                                                           |
+| Execution         | Jobs call native Bash once. Fetch adds URL checks, not another transport. A reviewed notebook runner uses the same job path in an authorized worker; it alone owns the kernel and manifest.                                                                                                                                                                                                        |
+| External adapters | Keep machine policy, skill discovery and usage integration separate. A legacy jobs/context adapter must stand down **before** registration when Workbench is selected. Do not rely on load order.                                                                                                                                                                                                  |
+| Orchestration     | [pi-agent-orchestrator](https://github.com/GroepOnline/pi-agent-orchestrator) owns workers. Workbench counts public lifecycle events only. [pi-missions](https://github.com/GroepOnline/pi-missions) owns durable plans, [pi-wishcraft](https://github.com/GroepOnline/pi-wishcraft) the cockpit, [pi-agent-control-extension](https://github.com/GroepOnline/pi-agent-control-extension) capture. |
 
-## Data flow
+## Lifecycle and checks
 
-1. **Capture** — `pi_session inspect` / `pi_state save` record the current runtime state.
-2. **Change** — `pi_session fork|switch|compact`, `pi_model set|thinking`, `pi_tool set_active`, `pi_state restore` mutate the live process.
-3. **Verify** — `pi_verify session|model|tool|state` asserts observable expectations against the same process.
-4. **Report** — evidence comes from tool outputs and session dumps, not from a parallel model of the world.
+Launch flags choose capabilities, never project settings. Session start reads limits. A branch change, compaction, provider/model or selected-tool change resets warm comparison, not cumulative totals. Shutdown cancels pending jobs, drops tails, unsubscribes counters and releases motion leases. Reload is a fresh instance, not a job migration.
 
-Motion status updates in that loop draw through `motion/`: the status surface composes one fixed-width line, holds a lease on the shared clock only while a job runs, and releases it on completion. See [`docs/motion.md`](docs/motion.md) for the motion model, the token table and the render-path audit.
+```sh
+npm ci --ignore-scripts
+npm ci --prefix extensions/pi-control
+npm test --prefix extensions/pi-control
+npm run verify:package
+node scripts/workbench.smoke.mjs
+```
 
-Guardrails sit in front of step 2: a denied mutation never reaches Pi's runtime.
-
-## Boundaries
-
-State that belongs to durable project work is intentionally outside this package — use [`@groeponline/pi-missions`](https://github.com/GroepOnline/pi-missions). Browser/terminal capture, QA evidence recipes, and showcase rendering belong to [`@groeponline/pi-agent-control-extension`](https://github.com/GroepOnline/pi-agent-control-extension). Operator cockpit surfaces (status bar, queue, Skill Studio) belong to [`@groeponline/pi-wishcraft`](https://github.com/GroepOnline/pi-wishcraft).
-
-## Packaging
-
-The npm package carries the extension entrypoint, the motion layer, the skill, and the hero assets declared in `package.json` (`pi.extensions`, `pi.skills`, `pi.image`). The [`verify:pi-package`](scripts/verify-pi-package-contract.mjs) gate validates the manifest, resource existence, public metadata, gallery preview format, Pi core peer-dependency rules, and the final packed tarball on every PR and before every publish.
-
-## Testing
-
-- `scripts/package-contract-runtime.test.mjs` — contract-parser regressions
-- `extensions/pi-control/tests/` — extension unit tests (`npm test --prefix extensions/pi-control`)
-- CI (`publish-npm.yml`) runs both plus the full gate, then publishes with provenance when the version is new
+Set `PI_PACKAGES_DIR` to an installed Pi 1.12 `node_modules/@earendil-works` to check a different host. Optionally point `JUPYTER_NOTEBOOK_SKILL` at a trusted, reviewed skill directory to exercise scaffolding, validation and digest rejection through the job tool. Neither check contacts a model or runs arbitrary notebook cells. For kernel evidence use the runner's own isolated test and signed-off inputs.

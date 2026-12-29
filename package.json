@@ -74,6 +74,7 @@
     "pack:check": "npm pack --dry-run --ignore-scripts --json",
     "verify:pi-package": "node --test scripts/package-contract-runtime.test.mjs scripts/publish-workflow-contract.test.mjs && node scripts/verify-pi-package-contract.mjs",
     "verify:package": "npm run verify:pi-package",
+    "test:workbench": "node scripts/workbench.smoke.mjs",
     "prepublishOnly": "npm run verify:pi-package",
     "prepare": "command -v husky >/dev/null 2>&1 && husky || true"
   },

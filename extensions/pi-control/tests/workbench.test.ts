@@ -3,14 +3,19 @@ import { createMockPi, createMockContext } from "./helpers";
 import { registerGuardrails } from "../guardrails";
 import { registerHashline } from "../workbench/hashline";
 import { registerWorkbench } from "../workbench";
-import { documentRequest, previewDocument } from "../workbench/jobs";
+import { documentRequest, previewDocument } from "../workbench/documents";
 import { workbenchSettings } from "../workbench/settings";
 
 async function setup(config = {}) {
   const events = new Map<string, () => void>();
   const pi = createMockPi({
     getSettings: () => ({ workbench: config }),
-    events: { on: (name: string, fn: () => void) => events.set(name, fn) },
+    events: {
+      on: (name: string, fn: () => void) => {
+        events.set(name, fn);
+        return () => events.delete(name);
+      },
+    },
   });
   const notify = vi.fn();
   const ctx = createMockContext({
@@ -97,6 +102,81 @@ describe("workbench", () => {
     expect(edit).toHaveBeenCalledTimes(1);
   });
 
+  it("distinguishes live pressure from cumulative use, without reading history", async () => {
+    const { ctx, report, emit } = await setup();
+    ctx.getContextUsage = () => ({ tokens: 7500, contextWindow: 10000 });
+    const compact = await report("compact");
+    expect(compact).toContain("75%");
+    expect(compact).toContain("2500 free");
+    expect(compact).not.toContain("Assistant");
+    expect(await report("summary")).toContain("/context tools");
+    ctx.getContextUsage = () => ({ tokens: null, contextWindow: 10000 });
+    expect(await report("compact")).toBe("Window unknown");
+    await emit("tool_execution_end", {
+      toolName: "read",
+      result: { content: [{ type: "text", text: "private!" }] },
+    });
+    await emit("tool_execution_end", { toolName: "bash", isError: true });
+    expect(await report("files")).toMatch(/read:.*~2/);
+    expect(await report("files")).not.toMatch(/bash|private/);
+    expect(await report("tokens")).not.toContain("bash:");
+    expect(ctx.sessionManager.getBranch).not.toHaveBeenCalled();
+  });
+
+  it("does not attribute cache misses or warm samples to a new provider", async () => {
+    const { report, emit } = await setup();
+    for (const provider of ["zai", "other", "other"])
+      await emit("message_end", {
+        message: {
+          role: "assistant",
+          model: "fixture",
+          provider,
+          timestamp: 1000,
+          stopReason: "stop",
+          usage: {
+            input: 4000,
+            output: 1,
+            cacheWrite: 0,
+            cacheRead: provider === "zai" ? 4000 : 0,
+          },
+        },
+      });
+    expect(JSON.parse(await report("json")).assistant).toMatchObject({
+      requests: 3,
+      misses: 0,
+      warmPrompt: 4000,
+      warmRead: 0,
+    });
+    expect(await report("cache")).not.toContain("Warm reuse");
+  });
+
+  it("segments warm usage on selected tool changes while preserving request totals", async () => {
+    const { report, emit } = await setup();
+    const turn = async (selectedTools: string[]) => {
+      await emit("before_agent_start", {
+        systemPromptOptions: { selectedTools, promptGuidelines: [] },
+      });
+      await emit("message_end", {
+        message: {
+          role: "assistant",
+          model: "m",
+          provider: "fixture",
+          timestamp: 1000,
+          stopReason: "stop",
+          usage: { input: 4000, output: 1, cacheWrite: 0, cacheRead: 4000 },
+        },
+      });
+    };
+    await turn(["read"]);
+    await turn(["read"]);
+    expect(await report("cache")).toContain("Warm reuse 50%");
+    await turn(["read", "write"]);
+    expect(JSON.parse(await report("json")).assistant).toMatchObject({
+      requests: 3,
+      warmPrompt: 0,
+    });
+  });
+
   it("counts failed and nested calls, without adding nested text or storing payloads", async () => {
     const { events, report, emit } = await setup();
     const result = { content: [{ type: "text", text: "sensitive".repeat(4) }] };
@@ -140,11 +220,12 @@ describe("workbench", () => {
     await request(2000, 7000, 1000);
     await request(8000, 0, 2000, "error");
     await request(9000, 0, 361000);
+    expect(await report("cache")).toContain("Warm reuse 39%");
     await emit("session_compact");
     await request(4000, 0, 362000);
     const text = await report("cache");
     expect(text).toContain("30400 tokens");
-    expect(text).toContain("Warm reuse 39%");
+    expect(text).not.toContain("Warm reuse");
     expect(text).toMatch(/1 miss.*9000.*6m/);
     expect(text).not.toMatch(/NaN|\$/);
   });
@@ -167,6 +248,8 @@ describe("workbench", () => {
     ]) {
       expect(await run(code)).toBe(code);
     }
+    const incomplete = "```js" + "\n".repeat(64000) + "return 1";
+    expect((await run(incomplete)).endsWith(incomplete)).toBe(true);
     const off = await setup({ codeTokens: 0, repair: false });
     const input = { code: "```js\nreturn 1\n```" };
     await off.emit("tool_call", { toolName: "codemode", input });
@@ -220,7 +303,7 @@ describe("workbench", () => {
   });
 
   it("runs through native permissions once, removes ANSI and retains failure status", async () => {
-    const { pi, ctx, emit } = await setup({ autoMs: 500 });
+    const { pi, ctx, emit, events } = await setup({ autoMs: 500 });
     const job = pi._tools.find((t: { name: string }) => t.name === "bash_job");
     const executeTool = vi.fn(async () => ({
       isError: true,
@@ -251,7 +334,24 @@ describe("workbench", () => {
     expect(filtered.isError).toBe(true);
     expect(filtered.content[0].text).not.toContain("\nfailed");
     expect(executeTool).toHaveBeenCalledTimes(1);
+    executeTool.mockResolvedValueOnce({
+      isError: false,
+      result: {
+        content: [{ type: "text", text: "💡".repeat(2048) + "x" }],
+        structuredContent: { exit_code: 0 },
+      },
+    });
+    const big = await run(args);
+    const tail = await run({
+      action: "wait",
+      id: big.content[0].text.split(":")[0],
+      contains: "💡",
+      tailBytes: 8192,
+    });
+    expect(tail.content[0].text).toContain("💡x");
+    expect(tail.content[0].text).not.toContain("�");
     await emit("session_shutdown");
+    expect(events.size).toBe(0);
     expect((await run({ action: "wait", id })).isError).toBe(true);
   });
 });

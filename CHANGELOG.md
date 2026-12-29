@@ -2,6 +2,9 @@
 
 ## 0.2.0
 
+- Consolidate Workbench discovery under `/workbench`, with segmented cache comparisons, compact context and file-tool views, indexed outlines, optional index focus and a single async path for CLI and notebook workflows.
+- Preserve UTF-8 boundaries when filtering job tails. Limit Code Mode fence repair to a single complete block.
+
 - Add an opt-in workbench for Pi 1.12 with guarded background jobs, per-tool and provider token accounting, Code Mode budgets, native compaction previews and local discovery. Existing users keep their current tool set.
 - Add optional revision-checked hashline edits, retained-output filtering and allowlisted Markdown requests. Require confirmation before expanding the active tool set.
 
