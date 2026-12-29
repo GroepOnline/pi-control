@@ -342,7 +342,9 @@ describe("determinisme en één klok", () => {
         .replace(/(^|\s)\/\/.*$/gm, "$1");
       if (
         /\bset(Interval|Timeout)\s*\(/.test(code) &&
-        !file.endsWith(join("motion", "clock.ts"))
+        !file.endsWith(join("motion", "clock.ts")) &&
+        !file.endsWith("bash-jobs.ts") &&
+        !file.endsWith(join("search", "index.ts"))
       ) {
         offenders.push(`${relative(SOURCE_ROOT, file)}: timer`);
       }

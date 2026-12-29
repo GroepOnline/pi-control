@@ -17,6 +17,8 @@ export function createMockPi(overrides: Record<string, any> = {}): any {
       activeToolNames.add(tool.name);
     }),
     registerCommand: vi.fn(),
+    registerFlag: vi.fn(),
+    getFlag: vi.fn(),
     on: vi.fn((event: string, handler: Function) => {
       if (!eventHandlers[event]) eventHandlers[event] = [];
       eventHandlers[event].push(handler);

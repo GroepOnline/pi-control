@@ -62,12 +62,18 @@
     "LICENSE",
     "docs/motion.md",
     "docs/images/pi-control-hero.png",
-    "docs/images/pi-control-hero.svg"
+    "docs/images/pi-control-hero.svg",
+    "extensions/pi-control/agent-contract.ts",
+    "extensions/pi-control/bash-jobs.ts",
+    "extensions/pi-control/chef-usage.ts",
+    "extensions/pi-control/search",
+    "pi-tools.schema.json"
   ],
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@earendil-works/pi-tui": "*"
   },
   "scripts": {
     "pack:check": "npm pack --dry-run --ignore-scripts --json",
@@ -85,5 +91,9 @@
   "overrides": {
     "minimatch": "11.0.12",
     "cross-spawn": "7.1.2"
+  },
+  "dependencies": {
+    "@groeponline/fff-bun": "0.10.8",
+    "@groeponline/fff-node": "0.10.8"
   }
 }
