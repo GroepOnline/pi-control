@@ -5,6 +5,6 @@ export class Text {
 }
 export type AutocompleteItem = { value: string; label: string; description?: string };
 export type AutocompleteProvider = {
-  getSuggestions: (...args: any[]) => any;
-  applyCompletion: (...args: any[]) => any;
+  getSuggestions: (...args: unknown[]) => unknown;
+  applyCompletion: (...args: unknown[]) => unknown;
 };

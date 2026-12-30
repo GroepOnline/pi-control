@@ -40,6 +40,32 @@ export function normalizePathConstraint(
   return `${trimmed}/`;
 }
 
+function splitExcludeTokens(raw: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let braceDepth = 0;
+
+  for (const ch of raw) {
+    if (ch === "{") {
+      braceDepth++;
+      current += ch;
+    } else if (ch === "}") {
+      if (braceDepth > 0) braceDepth--;
+      current += ch;
+    } else if (braceDepth === 0 && (ch === "," || /\s/.test(ch))) {
+      const trimmed = current.trim();
+      if (trimmed) parts.push(trimmed);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+
+  const trimmed = current.trim();
+  if (trimmed) parts.push(trimmed);
+  return parts;
+}
+
 // Normalize exclusions once and emit the parser's `!<constraint>` form.
 export function normalizeExcludes(
   exclude: string | string[] | undefined,
@@ -49,14 +75,17 @@ export function normalizeExcludes(
   const list = Array.isArray(exclude) ? exclude : [exclude];
   const out: string[] = [];
   for (const raw of list) {
-    const parts = raw
-      .split(/[,\s]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const parts = splitExcludeTokens(raw);
     for (const p of parts) {
-      const stripped = p.startsWith("!") ? p.slice(1) : p;
+      const stripped = p.startsWith("!") ? p.slice(1).trim() : p;
+      if (!stripped) continue;
       const normalized = normalizePathConstraint(stripped, cwd);
-      if (normalized) out.push(`!${normalized}`);
+      if (normalized) {
+        out.push(`!${normalized}`);
+      } else {
+        // Preserve match-all exclusions (e.g. `**/*`, `**`, `.`) rather than dropping them.
+        out.push("!**/*");
+      }
     }
   }
   return out;

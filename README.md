@@ -64,7 +64,7 @@ The hero above is the operating contract: capture current state, change the smal
 - **Tools** — inspect and replace the active tool set.
 - **State** — save, diff and restore named runtime snapshots.
 - **Verification** — assert session, model, tool and state expectations against the live process.
-- **Guardrails** — block destructive shell and unsafe mutation patterns before execution.
+- **Guardrails** — session lifecycle confirmation hooks (`session_before_switch`, `session_before_fork`), turn monitoring, and shutdown cleanup (`tool_call` approval prompts are currently disabled).
 
 There is no daemon and no second state store. Pi Control works against Pi's own session tree, model registry, tool inventory and runtime state.
 
@@ -92,16 +92,17 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ### `pi_session` — manage sessions
 
-| Action     | Description                                                |
-| ---------- | ---------------------------------------------------------- |
-| `list`     | List available sessions.                                   |
-| `inspect`  | Show current session details (entry count, branch, model). |
-| `fork`     | Fork from an entry into a new session.                     |
-| `switch`   | Switch to another session.                                 |
-| `compact`  | Compact the current session.                               |
-| `navigate` | Move through the session tree.                             |
-| `label`    | Set or clear a label on an entry.                          |
-| `rename`   | Rename the session.                                        |
+| Action     | Description                                                                         |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `list`     | List session metadata for this cwd, 20 per page (`offset`).                         |
+| `previous` | Find the last modified other session here, without switching or returning messages. |
+| `inspect`  | Show counts, leaf ID and active tool names, not session entries.                    |
+| `fork`     | Fork from an entry into a new session.                                              |
+| `switch`   | Switch to another session.                                                          |
+| `compact`  | Compact the current session.                                                        |
+| `navigate` | Move through the session tree.                                                      |
+| `label`    | Set or clear a label on an entry.                                                   |
+| `rename`   | Rename the session.                                                                 |
 
 ### `pi_model` — control model and thinking
 
@@ -114,11 +115,11 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ### `pi_tool` — gate the active toolset
 
-| Action       | Description                                      |
-| ------------ | ------------------------------------------------ |
-| `list`       | Show all tools and their active/inactive status. |
-| `inspect`    | Show details for a specific tool.                |
-| `set_active` | Replace the complete active tool set.            |
+| Action       | Description                                                                     |
+| ------------ | ------------------------------------------------------------------------------- |
+| `list`       | Show tool status, 20 per page. Optional `prefix` filters names before `offset`. |
+| `inspect`    | Show details for a specific tool.                                               |
+| `set_active` | Replace the complete active tool set.                                           |
 
 > `set_active` is a **replacement**, not a toggle: it defines the full set of active tools. Inspect first, then set the smallest set you need.
 
@@ -142,11 +143,8 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ## Guardrails
 
-Lifecycle and tool-call hooks deny unsafe control patterns **before execution**, including:
-
-- destructive filesystem operations (`rm -rf /`, `rm -rf ~`, `mkfs`, `dd if=`)
-- fork-bomb patterns and remote-to-shell piping (`curl … | sh`, `wget … | sh`)
-- unsafe session mutations, gated behind explicit confirmation hooks
+- **Retained lifecycle hooks:** `session_before_switch` and `session_before_fork` prompt for confirmation on session switches/forks, `turn_start` / `turn_end` monitor turn activity, and `session_shutdown` cleans up active state.
+- **Tool-call approval prompts disabled:** Bash, session, and model `tool_call` approval prompts are currently disabled in `extensions/pi-control/guardrails.ts` to avoid false-positive prompts on shell redirections and routine commands.
 
 The operating rule the skill enforces: **inspect first, make the smallest change, then verify.**
 

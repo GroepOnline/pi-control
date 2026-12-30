@@ -48,7 +48,9 @@ export default function chefUsage(pi: ExtensionAPI) {
   let total = 0;
   const sizes = new Map<string, number>();
   pi.on("session_start", () => {
-    warned = count = total = 0;
+    warned = 0;
+    count = 0;
+    total = 0;
     notified = false;
     sizes.clear();
   });

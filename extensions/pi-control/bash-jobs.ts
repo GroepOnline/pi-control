@@ -38,14 +38,14 @@ function tail({ output, bytes }: Result, limit: number) {
 async function untilAborted<T>(task: Promise<T>, signal: AbortSignal | undefined): Promise<T | undefined> {
   if (!signal) return task;
   if (signal.aborted) return undefined;
-  let stop = () => {};
+  let stop: (() => void) | undefined;
   try {
     return await Promise.race([task, new Promise<undefined>((resolve) => {
       stop = () => resolve(undefined);
       signal.addEventListener("abort", stop, { once: true });
     })]);
   } finally {
-    signal.removeEventListener("abort", stop);
+    if (stop) signal.removeEventListener("abort", stop);
   }
 }
 
@@ -137,9 +137,14 @@ export default function bashJobs(pi: ExtensionAPI) {
         return reply("Three Bash jobs are pending. Collect or cancel one before starting another.", true);
       }
       if (jobs.size >= MAX_RETAINED) {
-        const finished = [...jobs].filter(([, job]) => job.result);
-        const [oldest] = finished.find(([, job]) => job.collected) ?? finished[0];
-        jobs.delete(oldest);
+        const collected = [...jobs].find(([, job]) => job.result && job.collected);
+        if (!collected) {
+          return reply(
+            "All retained Bash job slots hold uncollected results. Collect a finished job with wait before starting another.",
+            true,
+          );
+        }
+        jobs.delete(collected[0]);
       }
 
       const id = `bash-${randomUUID()}`;

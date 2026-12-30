@@ -19,6 +19,7 @@ import { STATUS_WIDTH } from "../../motion/tokens";
 
 vi.mock("typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,
@@ -49,6 +50,7 @@ vi.mock("typebox", () => ({
 
 vi.mock("@sinclair/typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,

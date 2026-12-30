@@ -20,6 +20,7 @@ import {
 
 vi.mock("typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,
@@ -47,7 +48,6 @@ vi.mock("typebox", () => ({
     Any: () => ({ type: "any" }),
     Literal: (value: unknown) => ({ const: value }),
     Union: (items: unknown[]) => ({ anyOf: items }),
-    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Number: (opts?: Record<string, unknown>) => ({ type: "number", ...opts }),
     Boolean: (opts?: Record<string, unknown>) => ({ type: "boolean", ...opts }),
   },
@@ -55,6 +55,7 @@ vi.mock("typebox", () => ({
 
 vi.mock("@sinclair/typebox", () => ({
   Type: {
+    Integer: (opts?: Record<string, unknown>) => ({ type: "integer", ...opts }),
     Object: (props: Record<string, unknown>) => ({
       type: "object",
       properties: props,
@@ -139,11 +140,21 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       ]);
     });
 
-    it("registers all 3 slash commands", () => {
+    it("registers all slash commands", () => {
       const commands = pi.registerCommand.mock.calls.map(
         (c: unknown[]) => c[0]
       );
-      expect(commands).toEqual(["pi-demo", "pi-verify", "pi-qa", "agent-status", "bash-jobs", "chef-context", "fff-mode", "fff-health", "fff-rescan"]);
+      expect(commands).toEqual([
+        "pi-demo",
+        "pi-verify",
+        "pi-qa",
+        "agent-status",
+        "bash-jobs",
+        "chef-context",
+        "fff-mode",
+        "fff-health",
+        "fff-rescan",
+      ]);
     });
 
     it("registers guardrail event handlers", () => {
@@ -163,7 +174,7 @@ describe("E2E: Full pi-control extension lifecycle", () => {
   });
 
   describe("E2E: Tool ↔ Guardrail interaction", () => {
-    it("bash guard blocks dangerous commands even after tools are registered", async () => {
+    it("bash tool_call approval prompts are disabled across all handlers", async () => {
       const ctx = createMockContext({
         ui: { confirm: async () => false, notify: vi.fn(), setStatus: vi.fn() },
       });
@@ -172,19 +183,19 @@ describe("E2E: Full pi-control extension lifecycle", () => {
         createToolCallEvent("bash", { command: "rm -rf /" }),
         ctx
       );
-      expect(results[0]).toBeUndefined();
+      expect(results.every((r: unknown) => r === undefined)).toBe(true);
     });
 
-    it("safe bash commands pass through guardrails", async () => {
+    it("safe bash commands pass through all tool_call handlers", async () => {
       const results = await pi._emit(
         "tool_call",
         createToolCallEvent("bash", { command: "ls -la" }),
         createMockContext()
       );
-      expect(results[0]).toBeUndefined();
+      expect(results.every((r: unknown) => r === undefined)).toBe(true);
     });
 
-    it("pi_session switch triggers session guard", async () => {
+    it("pi_session switch does not trigger tool_call approval prompt", async () => {
       const confirmSpy = vi.fn(async () => true);
       const ctx = createMockContext({
         ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
@@ -197,7 +208,7 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       expect(confirmSpy).not.toHaveBeenCalled();
     });
 
-    it("model set triggers model guard", async () => {
+    it("model set does not trigger tool_call approval prompt", async () => {
       const confirmSpy = vi.fn(async () => true);
       const ctx = createMockContext({
         ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
@@ -493,7 +504,10 @@ describe("E2E: Full pi-control extension lifecycle", () => {
       );
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain("pi_session error");
-      expect(ctx.ui.setStatus).toHaveBeenLastCalledWith("pi-control", undefined);
+      expect(ctx.ui.setStatus).toHaveBeenLastCalledWith(
+        "pi-control",
+        undefined
+      );
     });
 
     it("pi_model handles setModel failure", async () => {

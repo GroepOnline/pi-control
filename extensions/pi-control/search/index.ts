@@ -63,13 +63,24 @@ function resolveToolNames(mode: FffMode): ToolNames {
   return mode === "override" ? OVERRIDE_TOOL_NAMES : FFF_TOOL_NAMES;
 }
 
-// Stores opaque cursors for search pagination.
-const cursorCache = new Map<string, GrepCursor>();
+// Stores opaque cursors and effective search context for search pagination.
+interface StoredGrepCursor {
+  cursor: GrepCursor;
+  query?: string;
+  mode?: GrepMode;
+  smartCase?: boolean;
+  fuzzyNotice?: string | null;
+}
+
+const cursorCache = new Map<string, StoredGrepCursor>();
 let cursorCounter = 0;
 
-function storeCursor(cursor: GrepCursor): string {
+function storeCursor(
+  cursor: GrepCursor,
+  meta?: Omit<StoredGrepCursor, "cursor">,
+): string {
   const id = `fff_c${++cursorCounter}`;
-  cursorCache.set(id, cursor);
+  cursorCache.set(id, { cursor, ...meta });
   if (cursorCache.size > 200) {
     const first = cursorCache.keys().next().value;
     if (first) cursorCache.delete(first);
@@ -77,7 +88,7 @@ function storeCursor(cursor: GrepCursor): string {
   return id;
 }
 
-function getCursor(id: string): GrepCursor | undefined {
+function getCursor(id: string): StoredGrepCursor | undefined {
   return cursorCache.get(id);
 }
 
@@ -266,8 +277,6 @@ export default function fffExtension(pi: ExtensionAPI) {
   let finderPromise: Promise<FileFinderApi> | null = null;
   let activeCwd = process.cwd();
 
-  const config = loadConfig();
-
   // Resolve startup options with flag > environment > file > fallback.
   function getConfigValue<T>(
     flagName: string,
@@ -316,6 +325,7 @@ export default function fffExtension(pi: ExtensionAPI) {
   }
 
   function resolveStartupConfig(): void {
+    const config = loadConfig();
     setMode(
       getConfigValue("fff-mode", "PI_FFF_MODE", config.mode, "tools-and-ui", parseMode),
     );
@@ -540,7 +550,9 @@ export default function fffExtension(pi: ExtensionAPI) {
                 options,
               );
               if (mentionResult) return mentionResult;
-            } catch {}
+            } catch {
+              // Fall back to the default autocomplete provider on mention lookup failure.
+            }
           }
 
           return current.getSuggestions(lines, cursorLine, cursorCol, options);
@@ -647,12 +659,18 @@ export default function fffExtension(pi: ExtensionAPI) {
           (e: { type: string; customType?: string }) =>
             e.type === "custom" && e.customType === "fff-mode",
         );
-      if (
+      const modeData =
         modeEntry &&
-        typeof (modeEntry as any).data?.mode === "string" &&
-        VALID_MODES.includes((modeEntry as any).data.mode as FffMode)
+        "data" in modeEntry &&
+        typeof modeEntry.data === "object" &&
+        modeEntry.data !== null
+          ? (modeEntry.data as { mode?: unknown })
+          : undefined;
+      if (
+        typeof modeData?.mode === "string" &&
+        VALID_MODES.includes(modeData.mode as FffMode)
       ) {
-        const restored = (modeEntry as any).data.mode as FffMode;
+        const restored = modeData.mode as FffMode;
         if (restored !== currentMode) setMode(restored);
       }
     }
@@ -810,7 +828,8 @@ export default function fffExtension(pi: ExtensionAPI) {
       let mode: GrepMode = hasRegexSyntax ? "regex" : "plain";
       if (mode === "regex") {
         try {
-          new RegExp(pattern);
+          const compiled = new RegExp(pattern);
+          if (!compiled) mode = "plain";
         } catch {
           mode = "plain";
         }
@@ -838,13 +857,17 @@ export default function fffExtension(pi: ExtensionAPI) {
 
       // Omit caseSensitive to retain smart-case behaviour.
       const smartCase = params.caseSensitive !== true;
+      const storedCursor = params.cursor ? getCursor(params.cursor) : undefined;
+      let effectiveQuery = storedCursor?.query ?? query;
+      let effectiveMode: GrepMode = storedCursor?.mode ?? mode;
+      const effectiveSmartCase = storedCursor?.smartCase ?? smartCase;
 
-      const grepResult = picker.grep(query, {
-        mode,
-        smartCase,
+      const grepResult = picker.grep(effectiveQuery, {
+        mode: effectiveMode,
+        smartCase: effectiveSmartCase,
         maxMatchesPerFile,
         pageSize,
-        cursor: (params.cursor ? getCursor(params.cursor) : null) ?? null,
+        cursor: storedCursor?.cursor ?? null,
         beforeContext: context,
         afterContext: context,
         classifyDefinitions: true,
@@ -854,22 +877,24 @@ export default function fffExtension(pi: ExtensionAPI) {
       if (!grepResult.ok) throw new Error(grepResult.error);
 
       let result = grepResult.value;
-      let fuzzyNotice: string | null = null;
+      let fuzzyNotice: string | null = storedCursor?.fuzzyNotice ?? null;
 
       // Skip fuzzy fallback after an already-expensive search.
       if (
         result.items.length === 0 &&
         !result.nextCursor &&
         !params.cursor &&
-        mode !== "regex"
+        effectiveMode !== "regex"
       ) {
-        // Broaden only file-specific fallbacks; preserve directory constraints.
+        // Broaden only file-specific fallbacks; preserve directory constraints and exclusions.
         const lastSeg = params.path?.split(/[\\/]/).pop() ?? "";
         const pathTargetsFile = /\.[a-zA-Z][a-zA-Z0-9]{0,9}$/.test(lastSeg);
-        const fuzzyQuery = pathTargetsFile ? pattern : query;
+        const fuzzyQuery = pathTargetsFile
+          ? buildQuery(undefined, pattern, params.exclude, aux ? aux.root : activeCwd)
+          : query;
         const fuzzy = picker.grep(fuzzyQuery, {
           mode: "fuzzy",
-          smartCase,
+          smartCase: effectiveSmartCase,
           maxMatchesPerFile,
           pageSize,
           cursor: null,
@@ -881,6 +906,8 @@ export default function fffExtension(pi: ExtensionAPI) {
 
         if (fuzzy.ok && fuzzy.value.items.length > 0) {
           fuzzyNotice = `0 exact matches. Maybe you meant this?`;
+          effectiveQuery = fuzzyQuery;
+          effectiveMode = "fuzzy";
           result = fuzzy.value;
         }
       }
@@ -891,7 +918,13 @@ export default function fffExtension(pi: ExtensionAPI) {
         notices.push(`Invalid regex: ${result.regexFallbackError}, used literal match`);
       }
       if (result.nextCursor) {
-        notices.push(`Continue with cursor="${storeCursor(result.nextCursor)}"`);
+        const nextCursorId = storeCursor(result.nextCursor, {
+          query: effectiveQuery,
+          mode: effectiveMode,
+          smartCase: effectiveSmartCase,
+          fuzzyNotice,
+        });
+        notices.push(`Continue with cursor="${nextCursorId}"`);
       }
 
       if (notices.length > 0) output += `\n\n[${notices.join(". ")}]`;
@@ -1118,7 +1151,7 @@ export default function fffExtension(pi: ExtensionAPI) {
           maxMatchesPerFile: pageSize,
           pageSize,
           smartCase: true,
-          cursor: (params.cursor ? getCursor(params.cursor) : null) ?? null,
+          cursor: (params.cursor ? getCursor(params.cursor)?.cursor : null) ?? null,
           beforeContext: context,
           afterContext: context,
         });

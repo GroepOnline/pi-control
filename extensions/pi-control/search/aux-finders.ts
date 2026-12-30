@@ -25,9 +25,13 @@ export class AuxFinderPool {
   private entries: AuxPicker[] = [];
   // Share in-flight creation to avoid duplicate scans for the same root.
   private pending = new Map<string, Promise<AuxPicker>>();
+  // Serialize capacity-checked creations so concurrent acquires cannot exceed MAX_AUX.
+  private createChain: Promise<void> = Promise.resolve();
+  private generation = 0;
   constructor(private opts: AuxOpts) {}
 
   destroy(): void {
+    this.generation++;
     for (const e of this.entries) {
       e.finder.destroy();
     }
@@ -82,28 +86,45 @@ export class AuxFinderPool {
   }
 
   private async create(root: string): Promise<AuxPicker> {
-    if (this.entries.length >= MAX_AUX) {
-      let oldest = this.entries[0];
-      for (const e of this.entries) if (e.lastUsed < oldest.lastUsed) oldest = e;
-      if (!oldest.finder.isDestroyed) oldest.finder.destroy();
-      this.entries = this.entries.filter((e) => e !== oldest);
-    }
-
-    const enableHomeDirScanning = this.opts.enableHomeDirScanning ?? true;
-    // Notify before an auxiliary finder can scan the entire home tree.
-    if (enableHomeDirScanning && rootCovers(root, HOME_DIR)) {
-      this.opts.onHomeDirScan?.(root);
-    }
-
-    const finder = await this.opts.pickers.create({
-      basePath: root,
-      enableHomeDirScanning,
-      enableFsRootScanning: this.opts.enableFsRootScanning,
+    const prev = this.createChain;
+    let release!: () => void;
+    this.createChain = new Promise<void>((resolve) => {
+      release = resolve;
     });
 
-    const entry: AuxPicker = { root, finder, lastUsed: Date.now() };
-    this.entries.push(entry);
-    return entry;
+    await prev;
+    const gen = this.generation;
+    try {
+      this.sweepIdle();
+      while (this.entries.length >= MAX_AUX) {
+        let oldest = this.entries[0];
+        for (const e of this.entries) if (e.lastUsed < oldest.lastUsed) oldest = e;
+        if (!oldest.finder.isDestroyed) oldest.finder.destroy();
+        this.entries = this.entries.filter((e) => e !== oldest);
+      }
+
+      const enableHomeDirScanning = this.opts.enableHomeDirScanning ?? true;
+      // Notify before an auxiliary finder can scan the entire home tree.
+      if (enableHomeDirScanning && rootCovers(root, HOME_DIR)) {
+        this.opts.onHomeDirScan?.(root);
+      }
+
+      const finder = await this.opts.pickers.create({
+        basePath: root,
+        enableHomeDirScanning,
+        enableFsRootScanning: this.opts.enableFsRootScanning,
+      });
+
+      const entry: AuxPicker = { root, finder, lastUsed: Date.now() };
+      if (this.generation !== gen) {
+        if (!finder.isDestroyed) finder.destroy();
+        return entry;
+      }
+      this.entries.push(entry);
+      return entry;
+    } finally {
+      release();
+    }
   }
 
   size(): number {
