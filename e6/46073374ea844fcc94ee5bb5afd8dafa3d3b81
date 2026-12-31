@@ -1,0 +1,20 @@
+skills/pi-control/SKILL.md
+  s_17088c451fc392::t_a6412c227b143a 3
+  s_17088c451fc392::t_ed140e00fe19a5 20-29,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e646073374ea844fcc94ee5bb5afd8dafa3d3b81",
+  "prompts": {},
+  "sessions": {
+    "s_17088c451fc392": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "01a2cd2a-a6d0-7326-8eee-dde13c917cd4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "chefgroep <chefadmin@chefgroep.online>"
+    }
+  }
+}
