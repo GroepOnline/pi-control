@@ -232,10 +232,47 @@ describe("workbench", () => {
         estimatedCost: 0.03,
       }),
     ]);
-    expect(await report("providers")).toContain("openai/fixture");
-    expect(await report("providers")).toContain("zai/fixture");
+    const comparison = await report("providers");
+    expect(comparison).toContain("openai/fixture · 10200 tokens");
+    expect(comparison).toContain("zai/fixture · 5100 tokens");
+    expect(comparison).toContain("Successful requests only");
+    expect(await report("tokens")).toContain("Session · 25500 tokens");
     await emit("session_start");
     expect(JSON.parse(await report("json")).providers).toEqual([]);
+  });
+
+  it("distinguishes partial spend from missing usage when all requests were interrupted", async () => {
+    const { emit, report } = await setup();
+    for (const stopReason of ["error", "aborted"]) {
+      await emit("message_end", {
+        message: {
+          role: "assistant",
+          provider: "fixture",
+          model: "interrupted",
+          stopReason,
+          durationMs: 200,
+          usage: {
+            input: 10,
+            cacheRead: 0,
+            cacheWrite: 0,
+            output: 2,
+            cost: { total: 0.01, totalFromProvider: true },
+          },
+        },
+      });
+    }
+    const comparison = await report("providers");
+    expect(comparison).toContain("fixture/interrupted · no successful samples");
+    expect(comparison).toContain("1 errors · 1 aborted");
+    expect(comparison).toContain("/context tokens");
+    expect(comparison).not.toContain("no reported usage");
+    const { providers, usage } = JSON.parse(await report("json"));
+    expect(providers[0]).toMatchObject({
+      requests: 0,
+      timedRequests: 0,
+      total: 0,
+    });
+    expect(usage.session).toMatchObject({ total: 24, reportedCost: 0.02 });
   });
 
   it("meters actual requests, not tool text, including partial usage, run and mark boundaries", async () => {

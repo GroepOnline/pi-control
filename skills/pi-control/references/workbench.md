@@ -2,7 +2,7 @@
 
 Use `/workbench` to check available tools and jobs. This lists registrations, not credentials or health. Do not change the active set to make a task pass.
 
-Start with `/workbench check` for inactive prerequisites. Measure a comparable task with `/context mark` and `/context delta`. Compare reported model tokens and result quality, not tool characters. Check `/context providers` for duration, reuse and errors. Do not mix catalog estimates with reported charges.
+Start with `/workbench check` for inactive prerequisites. Measure a comparable task with `/context mark` and `/context delta`. Compare reported model tokens and result quality, not tool characters. Use `/context providers` to compare successful requests. It counts errors and cancellations separately. Use `/context tokens` for session and run totals including reported partial usage. Do not mix catalog estimates with reported charges.
 
 ## Search before reading
 

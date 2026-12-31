@@ -194,21 +194,28 @@ export function registerContext(
       ].join("\n\n");
     if (view === "providers") {
       const rows = meter.rows();
+      if (!rows.length) return "No provider samples.";
       const lines = rows.slice(-10).map((row) => {
+        const label = row.provider + "/" + row.model;
         const prompt = row.input + row.read + row.write;
         const speed =
           row.outputTokensPerSecond === null
             ? "unknown"
             : row.outputTokensPerSecond + " output tok/s";
         return [
-          usageLine(row.provider + "/" + row.model, row),
+          row.requests
+            ? usageLine(label, row)
+            : label + " · no successful samples",
           `Cache ${percent(row.read, prompt)} · ${row.errors} errors · ${row.aborted} aborted`,
           `Mean ${row.meanDurationMs === null ? "unknown" : row.meanDurationMs + " ms"} · ${speed} (${row.timedRequests} timed)`,
         ].join("\n");
       });
       if (rows.length > 10)
         lines.push("Showing 10 providers/models. See /context json for all.");
-      return lines.join("\n\n") || "No provider samples.";
+      return [
+        "Successful requests only. See /context tokens for totals including partial usage.",
+        ...lines,
+      ].join("\n\n");
     }
     if (view === "settings") return "workbench: " + JSON.stringify(settings());
     if (view.startsWith("find ")) {

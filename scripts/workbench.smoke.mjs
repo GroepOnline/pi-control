@@ -267,6 +267,9 @@ try {
   await session.prompt("/context delta");
   assert.match(notifications.at(-1), /264 tokens · 2 samples/);
   assert.match(notifications.at(-1), /Output 40 .*10 reported reasoning/);
+  await session.prompt("/context providers");
+  assert.match(notifications.at(-1), /Successful requests only/);
+  assert.match(notifications.at(-1), /264 tokens · 2 samples/);
   assert(!outline.error, outline.text);
   assert.match(outline.text, /function demo/);
   const pathName = join(dir, "text");
