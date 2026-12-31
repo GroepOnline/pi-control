@@ -1,6 +1,6 @@
 ---
 name: pi-control
-description: Inspect and control Pi sessions, models, tools and state. Use Workbench for context pressure, cache, guarded async Bash jobs, scoped search, anchored edits and notebook evidence.
+description: Inspect and control Pi sessions, models, tools and state. Use Workbench for context pressure, token reporting, guarded async Bash jobs, productive gate waits, scoped search and anchored edits.
 ---
 
 # Pi Control
@@ -16,6 +16,16 @@ Start with the active runtime, not the package manifest. Capture only relevant m
 | Search, edits, concurrent shell work, Jupyter | [Workbench procedures](references/workbench.md)                    |
 
 Use only the relevant route. Workbench is optional on Pi 1.12. Missing tools are not permission to activate them. A session change can replace the runtime; use the operator command context where required. Keep evidence scoped to a run ID and never include credentials, transcripts or raw job logs.
+
+## While a gate runs
+
+1. Start independent work with `bash_job` when available. Keep the job ID and exact tested revision. Dependent commands stay together; a failed prerequisite stops its consumers.
+2. Before blocking, verify the next step on fixtures or a private copy. Then take a small in-scope task outside the tested tree: clean up your own temporary files, check a stale runbook or turn a reproduced failure into a skill example. Do not invent busywork, inspect private conversations or start watchers.
+3. Collect ready jobs together with one `wait` using `ids`. If interrupted, check the original job before retrying. Never infer success from cancellation, a short log or an artifact alone.
+4. Return the exit status, first diagnostic and relevant path. Filter locally before returning output. For approved logs, use `chef-brief gate` if installed, with `pipefail` or on a saved result after capturing the original status. It is not a secret filter.
+5. Measure before/after tokens on the same input with the same named tokenizer. Report the sample, not a whole-session saving. If no tokenizer is available, mark counts unknown.
+
+Example: while release checks run, verify the build context against local module replacements. Test the metadata reader against a previous immutable asset without reserving or publishing a tag.
 
 ## Commands
 
@@ -98,7 +108,7 @@ Systematic QA test of Pi functionality. Walk the steps and report PASS/FAIL with
 After every workflow, report:
 
 - What happened (steps taken)
-- What the evidence is (bounded results and runtime metadata)
+- What the evidence is (scoped metadata and checks, never session dumps)
 - Whether the commitments were met
 - Any issues or deviations
 
