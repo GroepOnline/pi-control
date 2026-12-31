@@ -143,7 +143,7 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ## Guardrails
 
-- **Retained lifecycle hooks:** `session_before_switch` and `session_before_fork` prompt for confirmation on session switches/forks, `turn_start` / `turn_end` monitor turn activity, and `session_shutdown` cleans up active state.
+- **Retained lifecycle hooks:** `session_before_switch` and `session_before_fork` prompt for confirmation when starting a new session with more than 20 entries in the current session or forking a session with more than 50 entries, `turn_start` / `turn_end` monitor turn activity, and `session_shutdown` cleans up active state.
 - **Tool-call approval prompts disabled:** Bash, session, and model `tool_call` approval prompts are currently disabled in `extensions/pi-control/guardrails.ts` to avoid false-positive prompts on shell redirections and routine commands.
 
 The operating rule the skill enforces: **inspect first, make the smallest change, then verify.**

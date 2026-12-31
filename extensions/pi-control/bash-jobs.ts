@@ -21,10 +21,14 @@ function reply(text: string, isError = false) {
   return { content: [{ type: "text" as const, text }], details: undefined, isError };
 }
 
-function status(id: string, job: Job) {
-  const r = job.result;
-  if (!r) return `${id}: pending, ${Math.round(performance.now() - job.started)} ms`;
+function resultStatus(id: string, r: Result) {
   return `${id}: ${r.state}${r.exitCode === null ? "" : `, exit ${r.exitCode}`}, ${r.elapsed} ms`;
+}
+
+function status(id: string, job: Job) {
+  return job.result
+    ? resultStatus(id, job.result)
+    : `${id}: pending, ${Math.round(performance.now() - job.started)} ms`;
 }
 
 function tail({ output, bytes }: Result, limit: number) {
@@ -123,7 +127,7 @@ export default function bashJobs(pi: ExtensionAPI) {
         const limit = Math.min(args.tailBytes ?? OUTPUT_BYTES, Math.floor(OUTPUT_BYTES / ids.length));
         const lines = results.map((result, i) => {
           selected[i].collected = true;
-          return `${status(ids[i], selected[i])}\n${tail(result, limit)}`;
+          return `${resultStatus(ids[i], result)}\n${tail(result, limit)}`;
         });
         return reply(lines.join("\n"), results.some(result => result.state !== "finished"));
       }

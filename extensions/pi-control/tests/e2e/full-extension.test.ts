@@ -175,8 +175,9 @@ describe("E2E: Full pi-control extension lifecycle", () => {
 
   describe("E2E: Tool ↔ Guardrail interaction", () => {
     it("bash tool_call approval prompts are disabled across all handlers", async () => {
+      const confirmSpy = vi.fn(async () => false);
       const ctx = createMockContext({
-        ui: { confirm: async () => false, notify: vi.fn(), setStatus: vi.fn() },
+        ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
       });
       const results = await pi._emit(
         "tool_call",
@@ -184,6 +185,7 @@ describe("E2E: Full pi-control extension lifecycle", () => {
         ctx
       );
       expect(results.every((r: unknown) => r === undefined)).toBe(true);
+      expect(confirmSpy).not.toHaveBeenCalled();
     });
 
     it("safe bash commands pass through all tool_call handlers", async () => {

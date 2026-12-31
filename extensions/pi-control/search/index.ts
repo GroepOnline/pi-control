@@ -18,7 +18,7 @@ import type {
   SearchResult,
 } from "@groeponline/fff-node";
 import { Type, type TSchema } from "typebox";
-import { AuxFinderPool, routePathConstraint } from "./aux-finders";
+import { AuxFinderPool, routePathConstraint, workspacePathConstraint } from "./aux-finders";
 import { type FffMode, loadConfig, VALID_MODES } from "./config";
 import { FilePickerFactory } from "./file-picker";
 import { isHomeDir, resolveDbPaths } from "./paths";
@@ -70,6 +70,7 @@ interface StoredGrepCursor {
   mode?: GrepMode;
   smartCase?: boolean;
   fuzzyNotice?: string | null;
+  auxRoot?: string;
 }
 
 const cursorCache = new Map<string, StoredGrepCursor>();
@@ -275,6 +276,7 @@ export default function fffExtension(pi: ExtensionAPI) {
   let finderCwd: string | null = null;
   // Serialize creation because native database locks are process-wide.
   let finderPromise: Promise<FileFinderApi> | null = null;
+  let finderGeneration = 0;
   let activeCwd = process.cwd();
 
   // Resolve startup options with flag > environment > file > fallback.
@@ -416,6 +418,7 @@ export default function fffExtension(pi: ExtensionAPI) {
 
     if (finderPromise) return finderPromise;
 
+    const generation = finderGeneration;
     finderPromise = (async () => {
       if (mainFinder && !mainFinder.isDestroyed) {
         mainFinder.destroy();
@@ -425,13 +428,18 @@ export default function fffExtension(pi: ExtensionAPI) {
 
       // Fall back to a database-free picker when persistence is unavailable.
       if (!pickers) throw new Error("FFF picker factory is not initialized");
-      mainFinder = await pickers.create({
+      const finder = await pickers.create({
         basePath: cwd,
         enableHomeDirScanning,
         enableFsRootScanning,
       });
+      if (finderGeneration !== generation) {
+        if (!finder.isDestroyed) finder.destroy();
+        throw new Error("FFF primary finder creation cancelled");
+      }
+      mainFinder = finder;
       finderCwd = cwd;
-      return mainFinder;
+      return finder;
     })().finally(() => {
       finderPromise = null;
     });
@@ -471,6 +479,7 @@ export default function fffExtension(pi: ExtensionAPI) {
   }
 
   function destroyFinder() {
+    finderGeneration++;
     stopHomeScanStatus();
     if (mainFinder && !mainFinder.isDestroyed) {
       mainFinder.destroy();
@@ -807,8 +816,18 @@ export default function fffExtension(pi: ExtensionAPI) {
     async execute(_toolCallId, params, signal) {
       if (signal?.aborted) throw new Error("Operation aborted");
 
+      const storedCursor = params.cursor === undefined ? undefined : getCursor(params.cursor);
+      if (params.cursor !== undefined && !storedCursor)
+        throw new Error("Search cursor expired; rerun the search");
+
       const pattern = params.pattern;
-      const aux = await resolveFinderForPath(params.path, pattern, params.exclude);
+      let aux: { finder: FileFinderApi; root: string; query?: string } | null;
+      if (storedCursor?.auxRoot) {
+        if (!auxPool) throw new Error("FFF auxiliary finder pool is not initialized");
+        aux = await auxPool.acquire(storedCursor.auxRoot, { exact: true });
+      } else {
+        aux = storedCursor ? null : await resolveFinderForPath(params.path, pattern, params.exclude);
+      }
 
       const picker = aux ? aux.finder : await ensureFinder(activeCwd);
       const effectiveLimit = Math.max(1, params.limit ?? DEFAULT_GREP_LIMIT);
@@ -818,9 +837,8 @@ export default function fffExtension(pi: ExtensionAPI) {
         Math.max(1, Math.floor(params.maxMatchesPerFile ?? pageSize)),
       );
       const context = clampContext(params.context);
-      const query = aux
-        ? aux.query
-        : buildQuery(params.path, pattern, params.exclude, activeCwd);
+      const query = storedCursor?.query ?? aux?.query ??
+        buildQuery(workspacePathConstraint(params.path, activeCwd), pattern, params.exclude, activeCwd);
 
       // Use regex only when its syntax is valid; otherwise search literal text.
       const hasRegexSyntax = pattern !== pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -857,8 +875,7 @@ export default function fffExtension(pi: ExtensionAPI) {
 
       // Omit caseSensitive to retain smart-case behaviour.
       const smartCase = params.caseSensitive !== true;
-      const storedCursor = params.cursor ? getCursor(params.cursor) : undefined;
-      let effectiveQuery = storedCursor?.query ?? query;
+      let effectiveQuery = query;
       let effectiveMode: GrepMode = storedCursor?.mode ?? mode;
       const effectiveSmartCase = storedCursor?.smartCase ?? smartCase;
 
@@ -923,6 +940,7 @@ export default function fffExtension(pi: ExtensionAPI) {
           mode: effectiveMode,
           smartCase: effectiveSmartCase,
           fuzzyNotice,
+          auxRoot: aux?.root,
         });
         notices.push(`Continue with cursor="${nextCursorId}"`);
       }
@@ -1004,7 +1022,9 @@ export default function fffExtension(pi: ExtensionAPI) {
       if (signal?.aborted) throw new Error("Operation aborted");
 
       // Reuse the original finder for a paginated result.
-      const resumed = params.cursor ? getFindCursor(params.cursor) : undefined;
+      const resumed = params.cursor === undefined ? undefined : getFindCursor(params.cursor);
+      if (params.cursor !== undefined && !resumed)
+        throw new Error("Search cursor expired; rerun the search");
       const pool = auxPool;
       if (!pool) throw new Error("FFF auxiliary finder pool is not initialized");
       const aux = resumed
@@ -1025,7 +1045,9 @@ export default function fffExtension(pi: ExtensionAPI) {
         ? resumed.query
         : aux && "query" in aux
           ? (aux as { query: string }).query
-          : buildQuery(params.path, params.pattern, params.exclude, activeCwd);
+          : buildQuery(
+              workspacePathConstraint(params.path, activeCwd), params.pattern, params.exclude, activeCwd,
+            );
 
       const pattern = resumed ? resumed.pattern : params.pattern;
       const pageIndex = resumed?.nextPageIndex ?? 0;
@@ -1140,6 +1162,10 @@ export default function fffExtension(pi: ExtensionAPI) {
         if (!params.patterns?.length)
           throw new Error("patterns array must have at least 1 element");
 
+        const storedCursor = params.cursor === undefined ? undefined : getCursor(params.cursor);
+        if (params.cursor !== undefined && !storedCursor)
+          throw new Error("Search cursor expired; rerun the search");
+
         const f = await ensureFinder(activeCwd);
         const effectiveLimit = Math.max(1, params.limit ?? DEFAULT_GREP_LIMIT);
         const pageSize = Math.min(effectiveLimit, GREP_PAGE_SIZE_MAX);
@@ -1151,7 +1177,7 @@ export default function fffExtension(pi: ExtensionAPI) {
           maxMatchesPerFile: pageSize,
           pageSize,
           smartCase: true,
-          cursor: (params.cursor ? getCursor(params.cursor)?.cursor : null) ?? null,
+          cursor: storedCursor?.cursor ?? null,
           beforeContext: context,
           afterContext: context,
         });

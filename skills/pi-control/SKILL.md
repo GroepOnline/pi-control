@@ -51,7 +51,7 @@ Load only the tools and skills needed for the requested operation.
 | Need                            | Guard                                                                                 |
 | ------------------------------- | ------------------------------------------------------------------------------------- |
 | Bash / session / model tool calls | `tool_call` approval prompts are currently disabled in `guardrails.ts`              |
-| Confirm session mutations       | `session_before_switch` / `session_before_fork` lifecycle guards                      |
+| Check when session hooks prompt  | `session_before_switch`: starting a new session with more than 20 entries in the current session. `session_before_fork`: forking a session with more than 50 entries. |
 | Automatic state tracking        | `turn_start` + `turn_end` hooks (plus `session_shutdown` cleanup)                     |
 
 ## Workflow shape

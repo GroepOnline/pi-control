@@ -77,6 +77,7 @@ export default function chefUsage(pi: ExtensionAPI) {
     }
     notified = false;
     const options = event.systemPromptOptions;
+    if (!options) return;
     if (policy && !options.promptGuidelines.includes(policy)) options.promptGuidelines.push(policy);
     if (process.env.CHEF_PI_FULL_SKILLS === "1" || options.forceSystemPrompt ||
         !options.selectedTools.some((name) => name === "read" || name === "bash")) return;

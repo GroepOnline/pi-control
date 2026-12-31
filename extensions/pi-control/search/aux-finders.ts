@@ -78,7 +78,7 @@ export class AuxFinderPool {
     }
 
     const creation = this.create(maybeRoot).finally(() => {
-      this.pending.delete(maybeRoot);
+      if (this.pending.get(maybeRoot) === creation) this.pending.delete(maybeRoot);
     });
     this.pending.set(maybeRoot, creation);
     const entry = await creation;
@@ -86,6 +86,7 @@ export class AuxFinderPool {
   }
 
   private async create(root: string): Promise<AuxPicker> {
+    const gen = this.generation;
     const prev = this.createChain;
     let release!: () => void;
     this.createChain = new Promise<void>((resolve) => {
@@ -93,8 +94,8 @@ export class AuxFinderPool {
     });
 
     await prev;
-    const gen = this.generation;
     try {
+      if (this.generation !== gen) throw new Error("FFF auxiliary finder creation cancelled");
       this.sweepIdle();
       while (this.entries.length >= MAX_AUX) {
         let oldest = this.entries[0];
@@ -118,7 +119,7 @@ export class AuxFinderPool {
       const entry: AuxPicker = { root, finder, lastUsed: Date.now() };
       if (this.generation !== gen) {
         if (!finder.isDestroyed) finder.destroy();
-        return entry;
+        throw new Error("FFF auxiliary finder creation cancelled");
       }
       this.entries.push(entry);
       return entry;
@@ -170,13 +171,8 @@ export function isOutsideWorkspaceRelativePath(relativePath: string): boolean {
   );
 }
 
-// Route absolute, home-relative, and workspace-escaping paths to an auxiliary finder.
-export function routePathConstraint(
-  pathConstraint: string | undefined,
-  cwd: string,
-): { root: string; suffix: string } | null {
-  if (!pathConstraint) return null;
-  let candidate = pathConstraint.trim();
+function resolvePathTarget(pathConstraint: string | undefined, cwd: string): string | null {
+  let candidate = pathConstraint?.trim();
   if (!candidate) return null;
   if (candidate === "~" || candidate.startsWith("~/"))
     candidate = path.join(HOME_DIR, candidate.slice(1));
@@ -185,9 +181,28 @@ export function routePathConstraint(
     if (candidate !== ".." && !candidate.startsWith("../")) return null;
     candidate = path.resolve(cwd, candidate);
   }
-  const rel = path.relative(cwd, candidate);
-  if (!isOutsideWorkspaceRelativePath(rel)) return null;
-  return resolveAuxRoot(candidate);
+  return candidate;
+}
+
+// Route targets outside the workspace to an auxiliary finder.
+export function routePathConstraint(
+  pathConstraint: string | undefined,
+  cwd: string,
+): { root: string; suffix: string } | null {
+  const target = resolvePathTarget(pathConstraint, cwd);
+  if (!target || !isOutsideWorkspaceRelativePath(path.relative(cwd, target))) return null;
+  return resolveAuxRoot(target);
+}
+
+export function workspacePathConstraint(
+  pathConstraint: string | undefined,
+  cwd: string,
+): string | undefined {
+  const target = resolvePathTarget(pathConstraint, cwd);
+  if (!target) return pathConstraint;
+  const relative = path.relative(cwd, target);
+  if (isOutsideWorkspaceRelativePath(relative)) return pathConstraint;
+  return relative ? relative.replaceAll(path.sep, "/") : undefined;
 }
 
 export function rootCovers(root: string, target: string): boolean {
