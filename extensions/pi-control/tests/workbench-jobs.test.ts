@@ -41,9 +41,9 @@ async function setup(output = "private output") {
   await pi._emit("session_start", {}, ctx);
   const run = (args: object, signal?: AbortSignal) =>
     pi._tools[0].execute("id", args, signal, undefined, ctx);
-  const start = async () =>
+  const start = async (signal?: AbortSignal) =>
     (
-      await run({ action: "start", command: "private command" })
+      await run({ action: "start", command: "private command" }, signal)
     ).content[0].text.split(":")[0];
   return {
     start,
@@ -150,8 +150,8 @@ describe("Workbench async jobs", () => {
 
   it("interrupts waits, not jobs, and releases subscriptions at shutdown", async () => {
     const { start, run, pi, ctx, handlers, finishes, events } = await setup();
-    const id = await start();
     const ctrl = new AbortController();
+    const id = await start(ctrl.signal);
     const wait = run({ action: "wait", until: "any" }, ctrl.signal);
     ctrl.abort();
     expect((await wait).isError).toBe(true);
