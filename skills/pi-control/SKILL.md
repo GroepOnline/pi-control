@@ -1,18 +1,21 @@
 ---
 name: pi-control
-description: Control Pi sessions, models, tools and state. Use for asynchronous jobs, productive gate waits, token-efficient output and verification.
+description: Inspect and control Pi sessions, models, tools and state. Use Workbench for context pressure, token reporting, guarded async Bash jobs, productive gate waits, scoped search and anchored edits.
 ---
 
 # Pi Control
 
-For background work, use the job flow below. For Pi runtime changes, use the routing tables.
+Start with the active runtime, not the package manifest. Capture only relevant metadata, make the smallest authorized change, and check its result. Do not retry side effects, widen permissions or switch accounts to get a green result.
 
-## Ground rules
+| Need                                          | Use                                                                |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| Sessions, model and tools                     | `pi_session inspect`, `pi_model`, `pi_tool`                        |
+| Named state and assertions                    | `pi_state`, `pi_verify`                                            |
+| Available Workbench capabilities              | F6 or `/workbench`; explicit arguments remain for reports          |
+| Current pressure vs cumulative usage          | `/context compact`, `summary`, `tokens`, `cache`, `files`, `tools` |
+| Search, edits, concurrent shell work, Jupyter | [Workbench procedures](references/workbench.md)                    |
 
-1. **Real sessions, real state.** Pi's sessions, models, and tools are live. No mocks or fixtures.
-2. **Commit to execute.** When you have a plan, run it. On failure: recover and retry.
-3. **Tools are atomic.** One tool per operation. No cross-references needed.
-4. **Isolate every operation.** Scope all sessions and output paths to a `RUN_ID`.
+Use only the relevant route. Workbench is optional on Pi 1.12. Missing tools are not permission to activate them. A session change can replace the runtime; use the operator command context where required. Keep evidence scoped to a run ID and never include credentials, transcripts or raw job logs.
 
 ## While a gate runs
 
@@ -23,53 +26,6 @@ For background work, use the job flow below. For Pi runtime changes, use the rou
 5. Measure before/after tokens on the same input with the same named tokenizer. Report the sample, not a whole-session saving. If no tokenizer is available, mark counts unknown.
 
 Example: while release checks run, verify the build context against local module replacements. Test the metadata reader against a previous immutable asset without reserving or publishing a tag.
-
-## Routing
-
-Load only the tools and skills needed for the requested operation.
-
-### 1. Target route — what do you want to control?
-
-| Target          | Tool         | Skill                  |
-| --------------- | ------------ | ---------------------- |
-| Pi sessions     | `pi_session` | **pi-control-session** |
-| Pi model        | `pi_model`   | **pi-control-model**   |
-| Pi tools        | `pi_tool`    | **pi-control-tools**   |
-| Pi state        | `pi_state`   | **pi-control-state**   |
-| Pi verification | `pi_verify`  | **pi-control-verify**  |
-
-### 2. Stage route — what does the workflow need?
-
-| Stage                               | Tools                                                       | When to load                                      |
-| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------- |
-| **Capture** (record current state)  | `pi_session list`, `pi_state save`                          | Always — every workflow starts from current state |
-| **Compose** (mutate sessions/state) | `pi_session fork`, `pi_session compact`, `pi_state restore` | When changing sessions or restoring state         |
-| **Verify** (check results)          | `pi_verify`, `pi_session inspect`                           | Always — every workflow ends with verification    |
-
-### 3. Guard route — which safety is needed?
-
-| Need                            | Guard                           |
-| ------------------------------- | ------------------------------- |
-| Block dangerous `bash` commands | `tool_call` guard               |
-| Confirm session mutations       | `session_before_switch` guard   |
-| Automatic state tracking        | `turn_start` + `turn_end` hooks |
-
-## Workflow shape
-
-```
-Command (intent + commitments)
-  → Target route (which aspect of Pi)
-  → Capture (record current state)
-  → Compose (change sessions/model/tools/state)
-  → Verify (check against commitments)
-  → Report
-```
-
-| Flow                  | Type       | Shape                              |
-| --------------------- | ---------- | ---------------------------------- |
-| New feature demo      | Single     | `pi_session fork` + `pi_model set` |
-| Behavior verification | Comparison | `pi_verify` across sessions        |
-| QA test flow          | Stepwise   | `pi_session inspect` per step      |
 
 ## Commands
 
@@ -114,12 +70,12 @@ Systematic QA test of Pi functionality. Walk the steps and report PASS/FAIL with
 
 ### `pi_model` — control model and thinking
 
-| Action      | Description                |
-| ----------- | -------------------------- |
-| `list`      | List available models.     |
-| `providers` | Show registered providers. |
-| `set`       | Switch the active model.   |
-| `thinking`  | Change the thinking level. |
+| Action      | Description                                                                   |
+| ----------- | ----------------------------------------------------------------------------- |
+| `list`      | Filter by exact provider and modelId substring before paging (20 per offset). |
+| `providers` | Show registered providers.                                                    |
+| `set`       | Switch the active model.                                                      |
+| `thinking`  | Change the thinking level.                                                    |
 
 ### `pi_tool` — gate the active toolset
 

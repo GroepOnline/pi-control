@@ -8,6 +8,7 @@
  *   turn monitoring → log tool gebruik per turn voor analyse
  */
 
+import { stat } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { resetMotion, statusSurfaceFor } from "./motion";
@@ -269,6 +270,26 @@ export function registerGuardrails(pi: ExtensionAPI) {
       );
     }
 
+    if (
+      isToolCallEventType("pi_tool", event) &&
+      event.input.action === "set_active"
+    ) {
+      const current = new Set(pi.getActiveTools());
+      const names = event.input.toolNames;
+      if (Array.isArray(names) && names.some((name) => !current.has(name))) {
+        return enforcePolicyDecision(
+          {
+            kind: "require_approval",
+            title: "Activate additional tools?",
+            reason: "This changes which tools the model can call.",
+            deniedReason: "Tool activation not approved",
+          },
+          confirm,
+          names.filter((name) => !current.has(name)).join(", ")
+        );
+      }
+    }
+
     if (isToolCallEventType("pi_model", event)) {
       return enforcePolicyDecision(
         evaluateModelToolPolicy(
@@ -283,20 +304,26 @@ export function registerGuardrails(pi: ExtensionAPI) {
 
   // ── Session lifecycle guard ─────────────────────────────────────────
   pi.on("session_before_switch", async (event, ctx) => {
-    if (event.reason === "new") {
-      const entries = ctx.sessionManager.getEntries().length;
-      if (entries > 20) {
-        const ok = await ctx.ui.confirm(
-          "🆕 Nieuwe sessie",
-          `Er zijn ${entries} entries in de huidige sessie.\n` +
-            "Deze gaan verloren als je een nieuwe start.\n\n" +
-            "Wil je eerst compacteren of een label zetten?"
-        );
-        if (!ok) {
-          return { cancel: true };
-        }
-      }
-    }
+    if (event.reason !== "new") return;
+    const entries = ctx.sessionManager.getEntries();
+    const hasConversation = entries.some(
+      (entry) =>
+        entry.type === "message" &&
+        (entry.message.role === "user" || entry.message.role === "assistant")
+    );
+    if (entries.length <= 20 && !hasConversation) return;
+
+    // Pi keeps saved sessions for /resume; its configured path alone isn't proof of a file.
+    const file = ctx.sessionManager.getSessionFile();
+    const saved = file ? await stat(file).catch(() => undefined) : undefined;
+    if (saved?.isFile() && saved.size > 0) return;
+
+    const ok = await ctx.ui.confirm(
+      "🆕 Nieuwe sessie",
+      "De huidige sessie is niet opgeslagen en is na /new niet te hervatten.\n\n" +
+        "Toch een nieuwe sessie starten?"
+    );
+    if (!ok) return { cancel: true };
   });
 
   pi.on("session_before_fork", async (_event, ctx) => {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0
+
+- `/new` no longer asks about compaction or labels when Pi has saved the previous session. Unsaved conversations still require confirmation before they can be discarded.
+- Add a native F6 overlay with search, live task metadata, session links, per-session settings and provider-owned quota cards. Keep existing report commands for noninteractive use.
+- Project management schemas out of Code Mode requests, preserve direct calls otherwise, and offer a small recovery hint for missing tool names. Handoff bounded cold-cache checks and unread job failures without launching a model or auto-continuing.
+
+- Add event-driven task status, first-ready waits, preflight checks and provider-neutral token measurement with explicit baselines. Page and filter model discovery without returning provider configuration.
+
+- Consolidate Workbench discovery under `/workbench`, with segmented cache comparisons, compact context and file-tool views, indexed outlines, optional index focus and a single async path for CLI and notebook workflows.
+- Preserve UTF-8 boundaries when filtering job tails. Limit Code Mode fence repair to a single complete block.
+
+- Add an opt-in workbench for Pi 1.12 with guarded background jobs, per-tool and provider token accounting, Code Mode budgets, native compaction previews and local discovery. Existing users keep their current tool set.
+- Add optional revision-checked hashline edits, retained-output filtering and allowlisted Markdown requests. Require confirmation before expanding the active tool set.
+
 ## 0.1.4
 
 - Match the Pi SDK session paths and active tool names. Add a read-only `pi_session previous` lookup for the current project.
