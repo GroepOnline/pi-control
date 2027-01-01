@@ -18,6 +18,7 @@ export default defineConfig({
       'typebox': resolve(rootDir, 'node_modules/@sinclair/typebox'),
       '@earendil-works/pi-coding-agent': resolve(rootDir, 'tests/__mocks__/@earendil-works/pi-coding-agent.ts'),
       '@earendil-works/pi-ai': resolve(rootDir, 'tests/__mocks__/@earendil-works/pi-ai.ts'),
+      '@earendil-works/pi-tui': resolve(rootDir, 'tests/__mocks__/@earendil-works/pi-tui.ts'),
     },
   },
 });

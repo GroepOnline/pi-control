@@ -64,7 +64,7 @@ The hero above is the operating contract: capture current state, change the smal
 - **Tools** — inspect and replace the active tool set.
 - **State** — save, diff and restore named runtime snapshots.
 - **Verification** — assert session, model, tool and state expectations against the live process.
-- **Guardrails** — block destructive shell and unsafe mutation patterns before execution.
+- **Guardrails** — session lifecycle confirmation hooks (`session_before_switch`, `session_before_fork`), turn monitoring, and shutdown cleanup (`tool_call` approval prompts are currently disabled).
 
 There is no daemon and no second state store. Pi Control works against Pi's own session tree, model registry, tool inventory and runtime state.
 
@@ -143,11 +143,8 @@ The full model, including the audit of every render entry point, is in [docs/mot
 
 ## Guardrails
 
-Lifecycle and tool-call hooks deny unsafe control patterns **before execution**, including:
-
-- destructive filesystem operations (`rm -rf /`, `rm -rf ~`, `mkfs`, `dd if=`)
-- fork-bomb patterns and remote-to-shell piping (`curl … | sh`, `wget … | sh`)
-- unsafe session mutations, gated behind explicit confirmation hooks
+- **Retained lifecycle hooks:** `session_before_switch` and `session_before_fork` prompt for confirmation when starting a new session with more than 20 entries in the current session or forking a session with more than 50 entries, `turn_start` / `turn_end` monitor turn activity, and `session_shutdown` cleans up active state.
+- **Tool-call approval prompts disabled:** Bash, session, and model `tool_call` approval prompts are currently disabled in `extensions/pi-control/guardrails.ts` to avoid false-positive prompts on shell redirections and routine commands.
 
 The operating rule the skill enforces: **inspect first, make the smallest change, then verify.**
 

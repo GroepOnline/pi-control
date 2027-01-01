@@ -46,6 +46,10 @@ vi.mock("typebox", () => ({
       ...opts,
     }),
     Any: () => ({ type: "any" }),
+    Literal: (value: unknown) => ({ const: value }),
+    Union: (items: unknown[]) => ({ anyOf: items }),
+    Number: (opts?: Record<string, unknown>) => ({ type: "number", ...opts }),
+    Boolean: (opts?: Record<string, unknown>) => ({ type: "boolean", ...opts }),
   },
 }));
 
@@ -132,14 +136,25 @@ describe("E2E: Full pi-control extension lifecycle", () => {
         "pi_tool",
         "pi_state",
         "pi_verify",
+        "bash_job",
       ]);
     });
 
-    it("registers all 3 slash commands", () => {
+    it("registers all slash commands", () => {
       const commands = pi.registerCommand.mock.calls.map(
         (c: unknown[]) => c[0]
       );
-      expect(commands).toEqual(["pi-demo", "pi-verify", "pi-qa"]);
+      expect(commands).toEqual([
+        "pi-demo",
+        "pi-verify",
+        "pi-qa",
+        "agent-status",
+        "bash-jobs",
+        "chef-context",
+        "fff-mode",
+        "fff-health",
+        "fff-rescan",
+      ]);
     });
 
     it("registers guardrail event handlers", () => {
@@ -159,31 +174,30 @@ describe("E2E: Full pi-control extension lifecycle", () => {
   });
 
   describe("E2E: Tool ↔ Guardrail interaction", () => {
-    it("bash guard blocks dangerous commands even after tools are registered", async () => {
+    it("bash tool_call approval prompts are disabled across all handlers", async () => {
+      const confirmSpy = vi.fn(async () => false);
       const ctx = createMockContext({
-        ui: { confirm: async () => false, notify: vi.fn(), setStatus: vi.fn() },
+        ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
       });
       const results = await pi._emit(
         "tool_call",
         createToolCallEvent("bash", { command: "rm -rf /" }),
         ctx
       );
-      expect(results[0]).toEqual({
-        block: true,
-        reason: expect.stringContaining("destructief"),
-      });
+      expect(results.every((r: unknown) => r === undefined)).toBe(true);
+      expect(confirmSpy).not.toHaveBeenCalled();
     });
 
-    it("safe bash commands pass through guardrails", async () => {
+    it("safe bash commands pass through all tool_call handlers", async () => {
       const results = await pi._emit(
         "tool_call",
         createToolCallEvent("bash", { command: "ls -la" }),
         createMockContext()
       );
-      expect(results[0]).toBeUndefined();
+      expect(results.every((r: unknown) => r === undefined)).toBe(true);
     });
 
-    it("pi_session switch triggers session guard", async () => {
+    it("pi_session switch does not trigger tool_call approval prompt", async () => {
       const confirmSpy = vi.fn(async () => true);
       const ctx = createMockContext({
         ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
@@ -193,13 +207,10 @@ describe("E2E: Full pi-control extension lifecycle", () => {
         createToolCallEvent("pi_session", { action: "switch" }),
         ctx
       );
-      expect(confirmSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Sessie wijziging"),
-        expect.stringContaining("switch")
-      );
+      expect(confirmSpy).not.toHaveBeenCalled();
     });
 
-    it("model set triggers model guard", async () => {
+    it("model set does not trigger tool_call approval prompt", async () => {
       const confirmSpy = vi.fn(async () => true);
       const ctx = createMockContext({
         ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
@@ -213,10 +224,7 @@ describe("E2E: Full pi-control extension lifecycle", () => {
         }),
         ctx
       );
-      expect(confirmSpy).toHaveBeenCalledWith(
-        expect.stringContaining("Model wissel"),
-        expect.stringContaining("claude-sonnet-4-20250514")
-      );
+      expect(confirmSpy).not.toHaveBeenCalled();
     });
   });
 
