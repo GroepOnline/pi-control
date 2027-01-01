@@ -3,7 +3,7 @@
  * Simuleert de ExtensionAPI en SessionManager interfaces
  */
 
-import { vi } from 'vitest';
+import { vi } from "vitest";
 
 export interface MockExtensionAPI {
   registerTool: ReturnType<typeof vi.fn>;
@@ -29,8 +29,8 @@ export function isToolCallEventType(type: string, event: any): boolean {
 export class SessionManager {
   getEntries = vi.fn(() => []);
   getBranch = vi.fn(() => []);
-  getLeafId = vi.fn(() => 'leaf-1');
-  getSessionFile = vi.fn(() => '/tmp/test/session.json');
+  getLeafId = vi.fn(() => "leaf-1");
+  getSessionFile = vi.fn(() => "/tmp/test/session.json");
   static list = vi.fn(async () => []);
 }
 
@@ -50,17 +50,17 @@ export function createMockExtensionAPI(): MockExtensionAPI {
       eventHandlers[event].push(handler);
     }),
     getAllTools: vi.fn(() => tools),
-    getActiveTools: vi.fn(() => tools.filter(t => activeToolNames.has(t.name))),
+    getActiveTools: vi.fn(() => [...activeToolNames]),
     setActiveTools: vi.fn((names: string[]) => {
       activeToolNames.clear();
-      names.forEach(n => activeToolNames.add(n));
+      names.forEach((n) => activeToolNames.add(n));
     }),
     setModel: vi.fn(async () => true),
-    getThinkingLevel: vi.fn(() => 'medium'),
+    getThinkingLevel: vi.fn(() => "medium"),
     setThinkingLevel: vi.fn(),
     setLabel: vi.fn(),
     setSessionName: vi.fn(),
-    getSessionName: vi.fn(() => 'test-session'),
+    getSessionName: vi.fn(() => "test-session"),
     sendUserMessage: vi.fn(),
     appendEntry: vi.fn(),
   };

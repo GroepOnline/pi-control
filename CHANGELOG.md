@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## 0.1.4
+
+- Match the Pi SDK session paths and active tool names. Add a read-only `pi_session previous` lookup for the current project.
+- Page session and tool listings in groups of 20. Filter tools by `prefix` before applying `offset`.
+- Return session metadata and counts instead of duplicating messages and branch contents in tool results. Session inspect details now use numeric `entries` and `branch` counts.
 
 - Add a motion layer for the terminal surface (`extensions/pi-control/motion/`): one shared frame clock with leases instead of per-widget timers, time-based phases so motion speed is independent of repaint jitter, and a single token module for cadence, durations, easings, amplitudes, column widths and glyph sets.
 - Render progress sub-cell with braille density (two states per cell) and a travelling pulse for indeterminate work, on a status line whose label, meter, message and elapsed-time columns keep a fixed width so an update never shifts the line.
