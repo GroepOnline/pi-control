@@ -191,9 +191,7 @@ export function registerJobs(
       const { id, start } = task;
       const timeout = args.timeout ?? 120;
       const deadline = AbortSignal.timeout(timeout * 1000);
-      const run = AbortSignal.any(
-        signal ? [task.signal, deadline, signal] : [task.signal, deadline]
-      );
+      const run = AbortSignal.any([task.signal, deadline]);
       function finish(text: string, failed: boolean, exit?: number): Outcome {
         const bytes = Buffer.from(
           cfg.stripAnsi ? stripVTControlCharacters(text) : text
