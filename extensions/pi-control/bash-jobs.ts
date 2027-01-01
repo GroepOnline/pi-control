@@ -153,7 +153,7 @@ export default function bashJobs(pi: ExtensionAPI) {
 
       const id = `bash-${randomUUID()}`;
       const controller = new AbortController();
-      const runSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      const runSignal = signal ? controller.signal : controller.signal;
       const timeout = args.timeout ?? DEFAULT_TIMEOUT;
       let timedOut = false;
       const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeout * 1000);
