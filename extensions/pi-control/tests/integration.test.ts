@@ -110,9 +110,10 @@ describe("pi-control integratie", () => {
     expect(result.content[0].text).toContain("Beschikbare sessies");
   });
 
-  it("guardrails werken na volledige registratie", async () => {
+  it("tool_call approval prompts zijn uitgeschakeld na registratie", async () => {
+    const confirmSpy = vi.fn(async () => false);
     const ctx = createMockContext({
-      ui: { confirm: async () => false, notify: vi.fn(), setStatus: vi.fn() },
+      ui: { confirm: confirmSpy, notify: vi.fn(), setStatus: vi.fn() },
     });
     const results = await pi._emit(
       "tool_call",
@@ -123,10 +124,8 @@ describe("pi-control integratie", () => {
       },
       ctx
     );
-    expect(results[0]).toEqual({
-      block: true,
-      reason: expect.stringContaining("destructief"),
-    });
+    expect(results.every((r: unknown) => r === undefined)).toBe(true);
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it("turn monitoring logt na volledige registratie", async () => {

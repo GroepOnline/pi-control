@@ -48,11 +48,11 @@ Load only the tools and skills needed for the requested operation.
 
 ### 3. Guard route — which safety is needed?
 
-| Need                            | Guard                           |
-| ------------------------------- | ------------------------------- |
-| Block dangerous `bash` commands | `tool_call` guard               |
-| Confirm session mutations       | `session_before_switch` guard   |
-| Automatic state tracking        | `turn_start` + `turn_end` hooks |
+| Need                            | Guard                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------- |
+| Bash / session / model tool calls | `tool_call` approval prompts are currently disabled in `guardrails.ts`              |
+| Check when session hooks prompt  | `session_before_switch`: starting a new session with more than 20 entries in the current session. `session_before_fork`: forking a session with more than 50 entries. |
+| Automatic state tracking        | `turn_start` + `turn_end` hooks (plus `session_shutdown` cleanup)                     |
 
 ## Workflow shape
 
